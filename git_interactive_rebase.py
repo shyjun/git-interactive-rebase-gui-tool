@@ -51,7 +51,9 @@ from lib.git_helpers import (
     normalize_branch_ref,
     get_merge_base,
     perform_self_update,
+    validate_repo,
 )
+from lib.startup import repo_error_dialog
 from lib.app_window import (
     GitInteractiveRebaseApp,
     get_theme_stylesheet,
@@ -240,23 +242,13 @@ def main():
         _log(f"Warning: Could not load application icon: {e}")
 
     # Check if we are inside a git repository
-    try:
-        subprocess.run(["git", "rev-parse", "--is-inside-work-tree"], cwd=repo_path, check=True, capture_output=True, encoding='utf-8', errors='replace')
-        root_res = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=repo_path, check=True, capture_output=True, encoding='utf-8', errors='replace')
-        if root_res.stdout.strip():
-            repo_path = root_res.stdout.strip()
-    except FileNotFoundError:
-        _log("[error] git is not installed or not in your PATH.")
-        QMessageBox.critical(None, "Git not found",
-            "git is not installed or not in your PATH.\n\n"
-            "Install git and try again.")
+    repo_ok, repo_root, repo_error, repo_message = validate_repo(repo_path)
+    if not repo_ok:
+        _log(f"[error] {repo_message}")
+        title, body = repo_error_dialog(repo_error, repo_message)
+        QMessageBox.critical(None, title, body)
         sys.exit(1)
-    except Exception:
-        _log(f"[error] Not a Git Repository: {repo_path}")
-        QMessageBox.critical(None, "Not a Git Repository",
-            f"The directory '{repo_path}' is not a valid git repository.\n\n"
-            "Please run this tool inside a git repository.")
-        sys.exit(1)
+    repo_path = repo_root
 
     # --- Detect positional arg types ---
 

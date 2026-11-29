@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 MODULES_TO_TEST = [
     "lib.utils",
+    "lib.startup",
     "lib.widgets",
     "lib.crash_report",
     "lib.unclean_exit",
@@ -15,6 +16,7 @@ MODULES_TO_TEST = [
     "lib.git_helpers.core",
     "lib.git_helpers.blame",
     "lib.git_helpers.branches",
+    "lib.git_helpers.repo",
     "lib.git_helpers.commit_ops",
     "lib.git_helpers.commits",
     "lib.git_helpers.diffs",

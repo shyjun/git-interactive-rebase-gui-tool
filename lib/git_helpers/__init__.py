@@ -34,6 +34,10 @@ from .branches import (
     resolve_ref,
 )
 
+from .repo import (
+    validate_repo,
+)
+
 from .commits import (
     get_commit_diff,
     get_full_commit_message,
