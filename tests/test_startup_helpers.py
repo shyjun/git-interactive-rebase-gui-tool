@@ -76,6 +76,39 @@ class TestReportRepoError(unittest.TestCase):
         message_box.critical.assert_called_once()
 
 
+class TestBackgroundChildArgv(unittest.TestCase):
+    def _argv(self, argv, repo_path=None):
+        import git_interactive_rebase as entry
+        return entry._background_child_argv(argv, repo_path)
+
+    def test_appends_no_fork(self):
+        self.assertEqual(self._argv(["tool"]), ["tool", "--no-fork"])
+
+    def test_keeps_positionals(self):
+        self.assertEqual(
+            self._argv(["tool", "branch"]),
+            ["tool", "branch", "--no-fork"],
+        )
+
+    def test_inserts_before_double_dash(self):
+        self.assertEqual(
+            self._argv(["tool", "--", "pos"]),
+            ["tool", "--no-fork", "--", "pos"],
+        )
+
+    def test_adds_picked_repo(self):
+        self.assertEqual(
+            self._argv(["tool"], "/repo"),
+            ["tool", "-C", "/repo", "--no-fork"],
+        )
+
+    def test_adds_picked_repo_before_double_dash(self):
+        self.assertEqual(
+            self._argv(["tool", "--", "pos"], "/repo"),
+            ["tool", "-C", "/repo", "--no-fork", "--", "pos"],
+        )
+
+
 class TestPreForkValidation(unittest.TestCase):
     """The repo check must run in the launcher process, not the detached child."""
 

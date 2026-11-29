@@ -8,6 +8,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 MODULES_TO_TEST = [
     "lib.utils",
     "lib.startup",
+    "lib.repo_picker",
     "lib.widgets",
     "lib.crash_report",
     "lib.unclean_exit",
