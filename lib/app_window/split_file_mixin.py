@@ -488,9 +488,9 @@ for fp in filepaths:
             return
         if not self._check_staged_changes():
             return
-        _log(f"[{time.strftime('%H:%M:%S')}] Remove file onwards: starting for file='{filepath}' commit={sha}")
+        _log(f"Remove file onwards: starting for file='{filepath}' commit={sha}")
         old_head = self.get_head_sha()
-        _log(f"[{time.strftime('%H:%M:%S')}] Remove file onwards: starting SHA={self.commit_sha}, selected commit={sha}, HEAD before={old_head}")
+        _log(f"Remove file onwards: starting SHA={self.commit_sha}, selected commit={sha}, HEAD before={old_head}")
         self.save_undo_state()
         action_path = None
         editor_script = None
@@ -733,9 +733,9 @@ except Exception as e:
             return
         if not self._check_staged_changes():
             return
-        _log(f"[{time.strftime('%H:%M:%S')}] Rename file onwards: starting for file='{filepath}' commit={sha}")
+        _log(f"Rename file onwards: starting for file='{filepath}' commit={sha}")
         old_head = self.get_head_sha()
-        _log(f"[{time.strftime('%H:%M:%S')}] Rename file onwards: starting SHA={self.commit_sha}, selected commit={sha}, HEAD before={old_head}")
+        _log(f"Rename file onwards: starting SHA={self.commit_sha}, selected commit={sha}, HEAD before={old_head}")
         self.save_undo_state()
         action_path = None
         editor_script = None

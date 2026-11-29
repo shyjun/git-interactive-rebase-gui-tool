@@ -274,7 +274,7 @@ def main():
             _log(f"[tool version] could not read app_version.json: {exc}")
     if not tool_sha:
         tool_sha = "Unknown"
-    _log(f"App started at {app_start_time} | Tool version: {tool_sha} | HEAD commit: {head_sha}")
+    _log(f"App started at {app_start_time} | Tool version: {tool_sha} | HEAD commit: {head_sha} | Repo: {repo_path}")
 
     # May already exist: install_unclean_exit_detection creates it for its
     # previous-run notification dialog when needed.

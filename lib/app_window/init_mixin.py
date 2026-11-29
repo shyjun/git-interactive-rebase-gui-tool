@@ -336,7 +336,7 @@ class InitMixin:
         s_old = old_head[:8] if len(old_head) > 8 else old_head
         s_new = new_head[:8] if len(new_head) > 8 else new_head
 
-        _log(f"[{time.strftime('%H:%M:%S')}] {s_sha} {action}, HEAD before={s_old}, HEAD after={s_new}")
+        _log(f"{s_sha} {action}, HEAD before={s_old}, HEAD after={s_new}")
 
     def _check_head_unchanged(self):
         """

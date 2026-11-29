@@ -13,7 +13,11 @@ def set_verbose(enabled=True):
 
 
 def _log(msg, **_kw):
-    """Log a message with a millisecond-precision timestamp.
+    """Log a message with a millisecond-precision timestamp and the PID.
+
+    The PID matters because several instances can share one terminal: the
+    background-forked child inherits the launcher's stdout, so lines from
+    different tools interleave.
     In non-verbose mode, only errors and untagged startup messages are shown.
     Verbose-tagged messages (perf, diff, ctx, etc.) require -v / --verbose.
 
@@ -31,7 +35,7 @@ def _log(msg, **_kw):
         is_error = any(k in msg for k in ('FAILED', 'Error', 'error', 'Exception', 'Traceback'))
         if tag in _VERBOSE_TAGS and not is_error:
             return
-    line = f"[{time.strftime('%H:%M:%S')}.{(time.time_ns() // 1_000_000) % 1000:03d}] {msg}"
+    line = f"[{time.strftime('%H:%M:%S')}.{(time.time_ns() // 1_000_000) % 1000:03d}] [{os.getpid()}] {msg}"
     try:
         print(line, flush=True)
     except Exception:

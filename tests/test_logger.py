@@ -1,5 +1,6 @@
 import io
 import os
+import re
 import sys
 import unittest
 
@@ -79,6 +80,16 @@ class TestLoggerResilience(unittest.TestCase):
         sys.stdout = captured
         _log("[perf] now visible")
         self.assertIn("now visible", captured.getvalue())
+
+    def test_line_starts_with_timestamp_and_pid(self):
+        logger._VERBOSE = False
+        captured = io.StringIO()
+        sys.stdout = captured
+        _log("untagged startup message")
+        line = captured.getvalue().strip()
+        match = re.match(r"^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[(\d+)\] ", line)
+        self.assertIsNotNone(match, line)
+        self.assertEqual(int(match.group(1)), os.getpid())
 
     def test_progress_debug_is_verbose_only(self):
         """The [progress] DEBUG tracing (fetch/push progress plumbing) must
