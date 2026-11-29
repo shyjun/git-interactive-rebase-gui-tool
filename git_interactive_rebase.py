@@ -53,7 +53,7 @@ from lib.git_helpers import (
     perform_self_update,
     validate_repo,
 )
-from lib.startup import repo_error_dialog
+from lib.startup import default_location, repo_error_dialog
 from lib.app_window import (
     GitInteractiveRebaseApp,
     get_theme_stylesheet,
@@ -85,7 +85,7 @@ def main():
         raise RuntimeError("Git CLI not found. Please install Git and ensure it is in PATH.")
 
     parser = argparse.ArgumentParser(description="git-interactive-rebase-gui-tool: A premium PySide6 GUI for interactive git rebasing.")
-    parser.add_argument("-C", "--location", type=str, default=os.getcwd())
+    parser.add_argument("-C", "--location", type=str, default=default_location())
     parser.add_argument("--viewer-mode", action="store_true", help="Run in read-only viewer mode.")
     parser.add_argument("--update", action="store_true", help="Update the tool to the latest version and exit.")
     parser.add_argument("--version", action="store_true", help="Print the tool's version (short git id) and exit.")

@@ -3,6 +3,20 @@
 Kept separate from ``git_interactive_rebase`` so they can be unit-tested
 without importing the GUI stack.
 """
+import os
+
+
+def default_location():
+    """Return the directory the tool was launched from.
+
+    ``os.getcwd()`` raises when the directory has been deleted, which would
+    otherwise abort startup before any of the friendly error handling runs.
+    Fall back to the shell's ``$PWD`` and then the home directory.
+    """
+    try:
+        return os.getcwd()
+    except OSError:
+        return os.environ.get("PWD") or os.path.expanduser("~")
 
 
 def repo_error_dialog(kind, message):
