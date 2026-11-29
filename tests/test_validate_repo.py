@@ -39,6 +39,14 @@ class TestValidateRepo(unittest.TestCase):
         self.assertEqual(kind, "not-repo")
         self.assertIn(directory, message)
 
+    def test_missing_directory(self):
+        missing = os.path.join(tempfile.gettempdir(), "git-rebase-gui-does-not-exist")
+        ok, root, kind, message = validate_repo(missing)
+        self.assertFalse(ok)
+        self.assertEqual(root, missing)
+        self.assertEqual(kind, "missing-dir")
+        self.assertIn("does not exist", message)
+
     def test_missing_git_binary(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch(

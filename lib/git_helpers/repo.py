@@ -3,6 +3,7 @@
 The entry point runs this before the GUI starts, so the check is cheap,
 Qt-free, and testable on its own.
 """
+import os
 import subprocess
 
 
@@ -26,6 +27,11 @@ def validate_repo(repo_path):
     ``root`` is the original path, ``error_kind`` is a short machine-readable
     tag, and ``message`` is ready to show to the user.
     """
+    if not os.path.isdir(repo_path):
+        return False, repo_path, "missing-dir", (
+            f"The directory '{repo_path}' does not exist."
+        )
+
     try:
         _run_git(["rev-parse", "--is-inside-work-tree"], repo_path)
     except FileNotFoundError:

@@ -17,6 +17,12 @@ class TestRepoErrorDialog(unittest.TestCase):
         self.assertIn("'/x'", body)
         self.assertIn("inside a git repository", body)
 
+    def test_missing_directory(self):
+        title, body = repo_error_dialog("missing-dir", "'/nope' does not exist.")
+        self.assertEqual(title, "Directory not found")
+        self.assertIn("'/nope'", body)
+        self.assertIn("-C/--location", body)
+
 
 if __name__ == "__main__":
     unittest.main()
