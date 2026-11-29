@@ -23,6 +23,11 @@ class TestRepoErrorDialog(unittest.TestCase):
         self.assertIn("'/nope'", body)
         self.assertIn("-C/--location", body)
 
+    def test_bare_repository(self):
+        title, body = repo_error_dialog("bare-repo", "'/repo.git' is bare.")
+        self.assertEqual(title, "Bare Repository")
+        self.assertIn("working tree", body)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,6 +47,22 @@ class TestValidateRepo(unittest.TestCase):
         self.assertEqual(kind, "missing-dir")
         self.assertIn("does not exist", message)
 
+    def test_bare_repository(self):
+        with tempfile.TemporaryDirectory() as repo:
+            _git("init", "--bare", cwd=repo)
+            ok, root, kind, message = validate_repo(repo)
+        self.assertFalse(ok)
+        self.assertEqual(kind, "bare-repo")
+        self.assertIn("bare", message)
+        self.assertIn("working tree", message)
+
+    def test_git_dir_inside_worktree_is_not_misreported_as_bare(self):
+        with tempfile.TemporaryDirectory() as repo:
+            _git("init", cwd=repo)
+            ok, root, kind, message = validate_repo(os.path.join(repo, ".git"))
+        self.assertFalse(ok)
+        self.assertEqual(kind, "not-repo")
+
     def test_missing_git_binary(self):
         with tempfile.TemporaryDirectory() as directory:
             with mock.patch(

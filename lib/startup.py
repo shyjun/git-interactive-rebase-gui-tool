@@ -13,6 +13,10 @@ def repo_error_dialog(kind, message):
         return "Directory not found", (
             f"{message}\n\nCheck the -C/--location path and try again."
         )
+    if kind == "bare-repo":
+        return "Bare Repository", (
+            f"{message}\n\nThis tool needs a working tree to view and rebase commits."
+        )
     return "Not a Git Repository", (
         f"{message}\n\nPlease run this tool inside a git repository."
     )

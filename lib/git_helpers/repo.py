@@ -34,6 +34,7 @@ def validate_repo(repo_path):
 
     try:
         _run_git(["rev-parse", "--is-inside-work-tree"], repo_path)
+        bare_res = _run_git(["rev-parse", "--is-bare-repository"], repo_path)
     except FileNotFoundError:
         return False, repo_path, "git-missing", (
             "git is not installed or not in your PATH."
@@ -41,6 +42,11 @@ def validate_repo(repo_path):
     except Exception:
         return False, repo_path, "not-repo", (
             f"The directory '{repo_path}' is not a valid git repository."
+        )
+
+    if bare_res.stdout.strip().lower() == "true":
+        return False, repo_path, "bare-repo", (
+            f"The directory '{repo_path}' is a bare git repository (it has no working tree)."
         )
 
     try:
