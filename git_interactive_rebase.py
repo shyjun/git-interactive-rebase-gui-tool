@@ -68,6 +68,24 @@ from lib.app_window.workers import BulkCommitWorker, AmendWorker
 import shutil
 
 
+def _report_repo_error(kind, message, allow_gui=True):
+    """Report a repository validation failure.
+
+    With a real display the user gets the usual dialog. Otherwise (headless,
+    or Qt's offscreen platform) fall back to stderr so the process never
+    blocks on an invisible modal dialog.
+    """
+    title, body = repo_error_dialog(kind, message)
+    if allow_gui:
+        _log(f"[error] {message}")
+        QMessageBox.critical(None, title, body)
+        return
+    try:
+        print(f"[error] {title}: {message}", file=sys.stderr)
+    except Exception:
+        pass
+
+
 def main():
     # Last-resort safety net: unexpected/unhandled exceptions show a crash
     # dialog with the traceback. Expected errors keep their try/except.
@@ -133,10 +151,24 @@ def main():
 
     repo_path = os.path.abspath(os.path.expanduser(args.location))
 
+    from lib.display_check import check_display, is_offscreen
+
+    # Validate the repository before the background fork: the launcher is the
+    # process the shell waits on, so a failure here must exit non-zero instead
+    # of being reported by a detached child that already returned 0.
+    repo_ok, repo_root, repo_error, repo_message = validate_repo(repo_path)
+    if not repo_ok:
+        display_ok, _display_msg = check_display()
+        allow_gui = display_ok and not is_offscreen()
+        if allow_gui:
+            QApplication.instance() or QApplication(sys.argv)
+        _report_repo_error(repo_error, repo_message, allow_gui=allow_gui)
+        sys.exit(1)
+    repo_path = repo_root
+
     # Fail fast, before forking, if no GUI display can be opened — Qt would
     # otherwise abort() with a fatal, uncatchable SIGABRT (headless SSH,
     # DISPLAY set but authorization missing, etc.).
-    from lib.display_check import check_display, is_offscreen
     ok, msg = check_display()
     if not ok:
         try:
@@ -242,15 +274,6 @@ def main():
             app.setWindowIcon(QIcon(icon_path))
     except Exception as e:
         _log(f"Warning: Could not load application icon: {e}")
-
-    # Check if we are inside a git repository
-    repo_ok, repo_root, repo_error, repo_message = validate_repo(repo_path)
-    if not repo_ok:
-        _log(f"[error] {repo_message}")
-        title, body = repo_error_dialog(repo_error, repo_message)
-        QMessageBox.critical(None, title, body)
-        sys.exit(1)
-    repo_path = repo_root
 
     # --- Detect positional arg types ---
 

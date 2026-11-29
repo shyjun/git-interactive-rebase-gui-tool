@@ -1,9 +1,15 @@
 """Tests for the Qt-free startup helpers in :mod:`lib.startup`."""
+import ast
+import io
 import os
+import sys
 import unittest
 from unittest import mock
 
 from lib.startup import default_location, repo_error_dialog
+
+ROOT = os.path.join(os.path.dirname(__file__), "..")
+sys.path.insert(0, ROOT)
 
 
 class TestRepoErrorDialog(unittest.TestCase):
@@ -46,6 +52,53 @@ class TestDefaultLocation(unittest.TestCase):
             with mock.patch.dict(os.environ, {}, clear=False):
                 os.environ.pop("PWD", None)
                 self.assertEqual(default_location(), os.path.expanduser("~"))
+
+
+class TestReportRepoError(unittest.TestCase):
+    def _entry(self):
+        import git_interactive_rebase as entry
+        return entry
+
+    def test_headless_writes_stderr_and_skips_dialog(self):
+        entry = self._entry()
+        stderr = io.StringIO()
+        with mock.patch.object(entry, "QMessageBox") as message_box:
+            with mock.patch("sys.stderr", stderr):
+                entry._report_repo_error("not-repo", "not a repo", allow_gui=False)
+        message_box.critical.assert_not_called()
+        self.assertIn("not a repo", stderr.getvalue())
+
+    def test_gui_uses_dialog(self):
+        entry = self._entry()
+        with mock.patch.object(entry, "QMessageBox") as message_box:
+            with mock.patch.object(entry, "_log"):
+                entry._report_repo_error("not-repo", "not a repo", allow_gui=True)
+        message_box.critical.assert_called_once()
+
+
+class TestPreForkValidation(unittest.TestCase):
+    """The repo check must run in the launcher process, not the detached child."""
+
+    def test_repo_validation_happens_before_fork(self):
+        path = os.path.join(ROOT, "git_interactive_rebase.py")
+        with open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read(), filename=path)
+        validate_line = fork_line = None
+        for node in ast.walk(tree):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id == "validate_repo"
+            ):
+                validate_line = node.lineno
+            if isinstance(node, ast.If) and "args.no_fork" in ast.unparse(node.test):
+                fork_line = node.lineno
+        self.assertIsNotNone(validate_line, "main() must call validate_repo")
+        self.assertIsNotNone(fork_line, "main() must keep the background-fork guard")
+        self.assertLess(
+            validate_line, fork_line,
+            "validate_repo() must run before the background fork so failures exit non-zero",
+        )
 
 
 if __name__ == "__main__":
