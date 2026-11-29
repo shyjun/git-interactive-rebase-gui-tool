@@ -282,9 +282,15 @@ Other options:
 ```bash
 python3 git_interactive_rebase.py --viewer-mode           # read-only viewer mode
 python3 git_interactive_rebase.py -C /path/to/repo       # different repository location
+python3 git_interactive_rebase.py --quiet                # suppress routine logs (errors/warnings only)
+python3 git_interactive_rebase.py -q
+python3 git_interactive_rebase.py --verbose              # verbose logs (perf, ctx, diff, stats, thread, rescan)
+python3 git_interactive_rebase.py -v
 python3 git_interactive_rebase.py --update                # update tool and exit
 python3 git_interactive_rebase.py --version               # print version and exit
 ```
+
+Notes: `--quiet`/`--verbose` do not change auto-background behavior; `--version` and `--update` still work with `-q`.
 
 Detection priority for positional args: file → branch → tag → commit ref → error.
 

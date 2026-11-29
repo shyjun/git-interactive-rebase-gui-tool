@@ -164,13 +164,15 @@ Print the tool's version (short git id) and exit:
 python3 git_interactive_rebase.py --version
 ```
 
-### Option 5: Verbose logging
+### Option 5: Verbose / Quiet logging
 
-Enable verbose logging for debugging performance or UI issues. In normal mode, only errors and essential startup messages are shown. With `--verbose`, all internal timing and state logs (`[perf]`, `[ctx]`, `[diff]`, `[stats]`, `[thread]`, `[rescan]`) are printed.
+Enable verbose logging for debugging performance or UI issues. In normal mode, only errors and essential startup messages are shown. With `--verbose`, all internal timing and state logs (`[perf]`, `[ctx]`, `[diff]`, `[stats]`, `[thread]`, `[rescan]`) are printed. With `--quiet`, routine log output is suppressed and only errors and warnings are shown.
 
 ```bash
 python3 git_interactive_rebase.py --verbose
 python3 git_interactive_rebase.py -v
+python3 git_interactive_rebase.py --quiet
+python3 git_interactive_rebase.py -q
 ```
 
 **Note:** If `git` is not installed or not in your PATH, the tool shows a "Git not found" dialog at startup and exits. If the current directory is not a valid git repository, a "Not a Git Repository" dialog is shown instead.
@@ -1300,7 +1302,7 @@ This prevents accidental data loss when the staging area contains changes that c
 
 ## 50. Auto-background on Launch
 
-**Description:** When run from a terminal, the tool automatically detaches and runs in the background. The terminal returns immediately with a message like `Tool started in background (PID xxx)`. This works on both Linux (`os.fork`) and Windows (`subprocess.Popen` with `DETACHED_PROCESS`). The `--version` and `--update` flags skip auto-background to keep terminal output.
+**Description:** When run from a terminal, the tool automatically detaches and runs in the background. The terminal returns immediately with a message like `Tool started in background (PID xxx)`. This works on both Linux (`os.fork`) and Windows (`subprocess.Popen` with `DETACHED_PROCESS`). The `--version` and `--update` flags skip auto-background to keep terminal output. `--quiet` and `--verbose` do not change auto-background behavior.
 
 ---
 
