@@ -18,6 +18,11 @@ import socket
 import subprocess
 
 
+def is_offscreen():
+    """True when Qt is forced to the offscreen platform (no visible window)."""
+    return (os.environ.get("QT_QPA_PLATFORM") or "").strip().lower() == "offscreen"
+
+
 def _check_windows():
     """Detect a headless Windows session (OpenSSH server / service).
 

@@ -136,7 +136,7 @@ def main():
     # Fail fast, before forking, if no GUI display can be opened — Qt would
     # otherwise abort() with a fatal, uncatchable SIGABRT (headless SSH,
     # DISPLAY set but authorization missing, etc.).
-    from lib.display_check import check_display
+    from lib.display_check import check_display, is_offscreen
     ok, msg = check_display()
     if not ok:
         try:
@@ -144,6 +144,8 @@ def main():
         except Exception:
             pass  # stderr may point at a dead terminal/pty
         sys.exit(1)
+    if is_offscreen():
+        _log("[warn] QT_QPA_PLATFORM=offscreen: the tool will run without a visible window.")
 
     # --- Background launch so the terminal is not blocked ---
     # Re-launch ourselves as a detached child process so the shell gets its

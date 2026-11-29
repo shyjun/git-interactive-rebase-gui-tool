@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from lib.display_check import check_display
+from lib.display_check import check_display, is_offscreen
 
 
 class TestCheckDisplay(unittest.TestCase):
@@ -147,6 +147,25 @@ class TestCheckDisplayMacOS(unittest.TestCase):
     def test_launchctl_nonzero_passes(self):
         ok, msg = self._check(managername="", rc=1)
         self.assertTrue(ok)
+
+
+class TestIsOffscreen(unittest.TestCase):
+    def test_offscreen_platform(self):
+        with mock.patch.dict(os.environ, {"QT_QPA_PLATFORM": "offscreen"}):
+            self.assertTrue(is_offscreen())
+
+    def test_case_and_whitespace_insensitive(self):
+        with mock.patch.dict(os.environ, {"QT_QPA_PLATFORM": " OffScreen "}):
+            self.assertTrue(is_offscreen())
+
+    def test_other_platform_is_not_offscreen(self):
+        with mock.patch.dict(os.environ, {"QT_QPA_PLATFORM": "xcb"}):
+            self.assertFalse(is_offscreen())
+
+    def test_unset_is_not_offscreen(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("QT_QPA_PLATFORM", None)
+            self.assertFalse(is_offscreen())
 
 
 if __name__ == "__main__":
