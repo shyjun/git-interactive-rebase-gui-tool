@@ -5,11 +5,17 @@ import time
 _VERBOSE = False
 _VERBOSE_TAGS = {'perf', 'ctx', 'diff', 'stats', 'thread', 'rescan', 'progress'}
 _BROKEN = False
+_QUIET = False
 
 
 def set_verbose(enabled=True):
     global _VERBOSE
     _VERBOSE = enabled
+
+
+def set_quiet(enabled=True):
+    global _QUIET
+    _QUIET = enabled
 
 
 def _log(msg, **_kw):
@@ -18,8 +24,9 @@ def _log(msg, **_kw):
     The PID matters because several instances can share one terminal: the
     background-forked child inherits the launcher's stdout, so lines from
     different tools interleave.
-    In non-verbose mode, only errors and untagged startup messages are shown.
-    Verbose-tagged messages (perf, diff, ctx, etc.) require -v / --verbose.
+    In quiet mode (``-q``), only errors and warnings are shown. In normal
+    mode, only errors and untagged startup messages are shown. Verbose-tagged
+    messages (perf, diff, ctx, etc.) require ``-v``/``--verbose``.
 
     Logging must never crash the app: the background-forked tool inherits the
     launching terminal's stdout, and once that terminal/pane is closed every
@@ -30,9 +37,12 @@ def _log(msg, **_kw):
     global _BROKEN
     if _BROKEN:
         return
-    if not _VERBOSE:
-        tag = msg.split(']')[0].lstrip('[') if ']' in msg else ''
-        is_error = any(k in msg for k in ('FAILED', 'Error', 'error', 'Exception', 'Traceback'))
+    tag = msg.split(']')[0].lstrip('[') if ']' in msg else ''
+    is_error = any(k in msg for k in ('FAILED', 'Error', 'error', 'Exception', 'Traceback'))
+    if _QUIET:
+        if not (is_error or tag.lower() in ('error', 'warn', 'warning')):
+            return
+    elif not _VERBOSE:
         if tag in _VERBOSE_TAGS and not is_error:
             return
     line = f"[{time.strftime('%H:%M:%S')}.{(time.time_ns() // 1_000_000) % 1000:03d}] [{os.getpid()}] {msg}"

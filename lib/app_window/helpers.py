@@ -28,7 +28,7 @@ from PySide6.QtGui import QAction
 import atexit
 import shutil
 
-from lib.logger import _log, set_verbose, _VERBOSE, _VERBOSE_TAGS
+from lib.logger import _log, set_quiet, set_verbose, _VERBOSE, _VERBOSE_TAGS
 
 PR_DIFF_SIZE_WARN_THRESHOLD = 200_000
 

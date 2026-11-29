@@ -29,12 +29,13 @@ class TestLoggerResilience(unittest.TestCase):
 
     def setUp(self):
         self._saved = (sys.stdout, sys.stderr,
-                       logger._VERBOSE, logger._BROKEN)
+                       logger._VERBOSE, logger._BROKEN, logger._QUIET)
         logger._VERBOSE = False
         logger._BROKEN = False
+        logger._QUIET = False
 
     def tearDown(self):
-        sys.stdout, sys.stderr, logger._VERBOSE, logger._BROKEN = self._saved
+        sys.stdout, sys.stderr, logger._VERBOSE, logger._BROKEN, logger._QUIET = self._saved
 
     def test_broken_stdout_falls_back_to_stderr(self):
         sys.stdout = _BrokenStream()
@@ -90,6 +91,24 @@ class TestLoggerResilience(unittest.TestCase):
         match = re.match(r"^\[\d{2}:\d{2}:\d{2}\.\d{3}\] \[(\d+)\] ", line)
         self.assertIsNotNone(match, line)
         self.assertEqual(int(match.group(1)), os.getpid())
+
+    def test_quiet_mode_suppresses_most(self):
+        logger._QUIET = True
+        captured = io.StringIO()
+        sys.stdout = captured
+        _log("App started at ...")
+        _log("[settings] config file: ...")
+        _log("[perf] something")
+        self.assertEqual(captured.getvalue(), "")
+        # errors and warnings still show
+        captured = io.StringIO()
+        sys.stdout = captured
+        _log("[error] Not in git repo")
+        self.assertIn("Not in git repo", captured.getvalue())
+        captured = io.StringIO()
+        sys.stdout = captured
+        _log("[warn] offscreen warning")
+        self.assertIn("offscreen warning", captured.getvalue())
 
     def test_progress_debug_is_verbose_only(self):
         """The [progress] DEBUG tracing (fetch/push progress plumbing) must

@@ -59,14 +59,14 @@ class TestReportRepoError(unittest.TestCase):
         import git_interactive_rebase as entry
         return entry
 
-    def test_headless_writes_stderr_and_skips_dialog(self):
+    def test_headless_writes_error_via_log(self):
         entry = self._entry()
-        stderr = io.StringIO()
+        stdout = io.StringIO()
         with mock.patch.object(entry, "QMessageBox") as message_box:
-            with mock.patch("sys.stderr", stderr):
+            with mock.patch("sys.stdout", stdout):
                 entry._report_repo_error("not-repo", "not a repo", allow_gui=False)
         message_box.critical.assert_not_called()
-        self.assertIn("not a repo", stderr.getvalue())
+        self.assertIn("not a repo", stdout.getvalue())
 
     def test_gui_uses_dialog(self):
         entry = self._entry()

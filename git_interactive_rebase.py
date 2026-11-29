@@ -16,7 +16,7 @@ import sys
 import os
 import time
 from datetime import datetime
-from lib.app_window.helpers import _log, set_verbose
+from lib.app_window.helpers import _log, set_quiet, set_verbose
 from lib.crash_report import install_excepthook
 from lib.settings_store import migrate_legacy_settings, tool_settings
 from lib.unclean_exit import install_unclean_exit_detection
@@ -81,10 +81,7 @@ def _report_repo_error(kind, message, allow_gui=True):
         _log(f"[error] {message}")
         QMessageBox.critical(None, title, body)
         return
-    try:
-        print(f"[error] {title}: {message}", file=sys.stderr)
-    except Exception:
-        pass
+    _log(f"[error] {title}: {message}")
 
 
 def _background_child_argv(argv, repo_path=None):
@@ -126,11 +123,14 @@ def main():
     parser.add_argument("--version", action="store_true", help="Print the tool's version (short git id) and exit.")
     parser.add_argument("--no-fork", action="store_true", help=argparse.SUPPRESS)  # internal flag: already backgrounded
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose logging (perf, ctx, diff, stats, thread, progress)")
+    parser.add_argument("-q", "--quiet", action="store_true", help="Suppress routine log output; keep errors and warnings")
     parser.add_argument("positional", nargs="*", help="Branch, file, tag, or commit ref (auto-detected)")
     args = parser.parse_args()
 
     if args.verbose:
         set_verbose(True)
+    if args.quiet:
+        set_quiet(True)
 
     if args.version:
         # BUG-1 / BUG-12 fix: anchor to lib package, not the console-script wrapper.
@@ -151,7 +151,7 @@ def main():
             short_sha = "Unknown"
         else:
             short_sha = short_sha[:8]  # BUG-5 fix: always show abbreviated 8-char SHA
-        _log(f"git-interactive-rebase-gui-tool {short_sha}")
+        print(f"git-interactive-rebase-gui-tool {short_sha}")
         sys.exit(0)
 
     if args.update:
@@ -163,7 +163,7 @@ def main():
         import lib
         tool_dir = os.path.abspath(os.path.join(os.path.dirname(lib.__file__), ".."))
         ok, message = perform_self_update(tool_dir, report=_log)
-        _log(message)
+        print(message)
         sys.exit(0 if ok else 1)
 
     repo_path = os.path.abspath(os.path.expanduser(args.location))
@@ -200,10 +200,7 @@ def main():
     # DISPLAY set but authorization missing, etc.).
     ok, msg = check_display()
     if not ok:
-        try:
-            print(f"[error] {msg}", file=sys.stderr)
-        except Exception:
-            pass  # stderr may point at a dead terminal/pty
+        _log(f"[error] {msg}")
         sys.exit(1)
     if is_offscreen():
         _log("[warn] QT_QPA_PLATFORM=offscreen: the tool will run without a visible window.")
