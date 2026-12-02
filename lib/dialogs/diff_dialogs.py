@@ -201,6 +201,12 @@ class CommitDiffDialogBase(QDialog):
 
     def setup_common_ui(self, title, min_width=860, min_height=620):
         """Configure standard window properties and Ctrl+Q shortcut."""
+        self.setWindowFlags(
+            (self.windowFlags() & ~Qt.Dialog)
+            | Qt.Window
+            | Qt.WindowMinMaxButtonsHint
+            | Qt.WindowCloseButtonHint
+        )
         self.setWindowTitle(title)
         self.setMinimumSize(min_width, min_height)
         ctrl_q = QShortcut(QKeySequence("Ctrl+Q"), self)

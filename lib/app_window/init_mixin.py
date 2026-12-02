@@ -8,6 +8,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (
+    QDialog,
     QMainWindow,
     QMessageBox,
 )
@@ -257,6 +258,11 @@ class InitMixin:
             except Exception:
                 pass
         self.browse_windows.clear()
+        for dlg in self.findChildren(QDialog):
+            try:
+                dlg.close()
+            except Exception:
+                pass
         if self.browse_mode and self.parent():
             parent = self.parent()
             if hasattr(parent, 'browse_windows') and self in parent.browse_windows:

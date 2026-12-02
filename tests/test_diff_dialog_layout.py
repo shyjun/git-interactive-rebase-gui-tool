@@ -238,6 +238,29 @@ class TestDiffDialogLayoutOptions(unittest.TestCase):
         self.assertEqual(dlg._checked_treewise_files(), [])
         self.assertEqual(dlg.v_diff_view.toPlainText(), "")
 
+    def test_diff_dialogs_use_window_flags_with_min_max_hints(self):
+        """Diff dialogs must use Qt.Window (not Qt.Dialog) with min/max hints for GNOME X11."""
+        from PySide6.QtCore import Qt
+        from lib.dialogs.diff_dialogs import BranchDiffDialog, SingleCommitViewDialog
+
+        for dlg in (
+            SingleCommitViewDialog(repo_path=os.getcwd(), sha="18dd7c0f6", parent=None),
+            BranchDiffDialog(
+                repo_path=os.getcwd(),
+                start_sha="11111111",
+                end_sha="22222222",
+                num_commits=1,
+                diff_text="",
+                files=[],
+                file_stats={},
+                parent=None,
+            ),
+        ):
+            flags = dlg.windowFlags()
+            self.assertEqual(flags & Qt.WindowType_Mask, Qt.Window)
+            self.assertTrue(bool(flags & Qt.WindowMinimizeButtonHint))
+            self.assertTrue(bool(flags & Qt.WindowMaximizeButtonHint))
+
 
 if __name__ == "__main__":
     unittest.main()
