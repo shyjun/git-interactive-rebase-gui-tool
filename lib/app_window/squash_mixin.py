@@ -86,6 +86,16 @@ class SquashMixin:
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not prepare squash: {str(e)}")
 
+    def _select_commit_row(self, row):
+        """Select the given commit row (clamped to valid range) and refresh side diff."""
+        count = self.list_widget.count()
+        if count <= 0 or row is None:
+            return
+        clamped = max(0, min(row, count - 1))
+        self.list_widget.setCurrentRow(clamped)
+        if hasattr(self, "update_side_diff"):
+            self.update_side_diff()
+
     def perform_squash(self, sha_to_squash, final_msg):
         """Executes the squash using unified rebase logic."""
         if not self._check_not_viewer_mode():
@@ -98,14 +108,17 @@ class SquashMixin:
             return
         old_head = self.get_head_sha()
         try:
-            # Current list of SHAs in UI
+            # Current list of SHAs in UI; after squashing sha_to_squash into the commit
+            # below it, the resulting combined commit sits at sha_to_squash's index.
             current_shas = self.get_commit_shas()
+            target_row = current_shas.index(sha_to_squash) if sha_to_squash in current_shas else None
 
             # Use final_msg for the rebase - we associate it with the SHA being squashed
             # so the amend happens right after the squash command in the todo list.
             if self.run_interactive_rebase(current_shas, squash_shas=[sha_to_squash],
                                           rephrase_map={sha_to_squash: final_msg}):
                 self.load_history()
+                self._select_commit_row(target_row)
                 new_head = self.get_head_sha()
                 self.log_action(sha_to_squash, "squashed", old_head, new_head)
                 QMessageBox.information(self, "Success", "Commits squashed successfully.")
@@ -477,13 +490,13 @@ class SquashMixin:
             return
         if not self._check_staged_changes():
             return
+        reloaded = False
         try:
             # Collect (sha, message) pairs preserving order
             sha_msg_pairs = [(sha, get_full_commit_message(self.repo_path, sha)) for sha in selected_shas]
 
             # The oldest item (last in our list) is the "pick" target; rest become squash
             # List is newest -> oldest
-            base_sha = selected_shas[-1]
             squash_shas = selected_shas[:-1]
             # Use the newest commit in the group to apply the final message via --amend
             rephrase_sha = selected_shas[0]
@@ -495,18 +508,24 @@ class SquashMixin:
 
             final_msg = dialog.get_message()
 
-            # Build all SHAs list from current view
+            # Build all SHAs list from current view; after squashing, the combined
+            # commit sits at the topmost selected commit's row.
             all_shas = self.get_commit_shas()
+            target_row = all_shas.index(rephrase_sha) if rephrase_sha in all_shas else None
 
             if self.run_interactive_rebase(all_shas, squash_shas=squash_shas, rephrase_map={rephrase_sha: final_msg}, progress_title="Squashing Commits", progress_text="Squashing selected commits together. Please wait..."):
+                self.exit_multi_select_mode()
                 self.load_history()
+                self._select_commit_row(target_row)
+                reloaded = True
                 QMessageBox.information(self, "Success", f"Successfully squashed {len(selected_shas)} commits.")
 
         except Exception as e:
             QMessageBox.critical(self, "Error", f"An error occurred while merging: {str(e)}")
         finally:
             self.exit_multi_select_mode()
-            self.load_history()
+            if not reloaded:
+                self.load_history()
 
     def handle_drop(self, item):
         sha = item.text().split()[0]
