@@ -136,6 +136,59 @@ class BrowseBranchDialog(QDialog):
         return self.limit_spin.value()
 
 
+class CheckoutBranchDialog(QDialog):
+    """Dialog to pick a branch to checkout (dropdown of existing branches + OK/Cancel)."""
+
+    def __init__(self, repo_path, parent=None):
+        super().__init__(parent)
+        self.repo_path = repo_path
+        self.setWindowTitle("Checkout Branch")
+        self.setMinimumWidth(380)
+        self.setModal(True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(15)
+
+        current_branch = get_current_branch(self.repo_path)
+        if current_branch:
+            cur_label = QLabel(f"Current branch: <b>{current_branch}</b>")
+            cur_label.setTextFormat(Qt.RichText)
+            layout.addWidget(cur_label)
+
+        branch_label = QLabel("Branch name:")
+        layout.addWidget(branch_label)
+
+        self.branch_combo = QComboBox()
+        self.branch_combo.setEditable(True)
+        self.branch_combo.addItem("")
+        self.branch_combo.addItems(get_branch_names(self.repo_path))
+        if self.branch_combo.lineEdit():
+            self.branch_combo.lineEdit().setPlaceholderText("Select or enter a branch name...")
+        self.branch_combo.setToolTip("Select a local branch or an origin/* branch (creates a local tracking branch).")
+        layout.addWidget(self.branch_combo)
+
+        ok_btn = QPushButton("OK")
+        ok_btn.setDefault(True)
+        ok_btn.setToolTip("Checkout the selected branch.")
+        ok_btn.clicked.connect(self.accept)
+
+        cancel_btn = QPushButton("Cancel")
+        cancel_btn.clicked.connect(self.reject)
+
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        btn_layout.addWidget(cancel_btn)
+        btn_layout.addWidget(ok_btn)
+        layout.addLayout(btn_layout)
+
+        self.branch_combo.setFocus()
+
+    @property
+    def branch_name(self):
+        return self.branch_combo.currentText().strip()
+
+
 class BrowseCommitLogDialog(QDialog):
     """Dialog to pick a commit and how many recent commits to show in the
     read-only commit-log browser. Returns a commit SHA and an integer commit count."""

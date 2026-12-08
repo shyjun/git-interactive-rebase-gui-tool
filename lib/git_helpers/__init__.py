@@ -32,6 +32,7 @@ from .branches import (
     normalize_branch_ref,
     get_branch_names,
     resolve_ref,
+    checkout_branch,
 )
 
 from .repo import (

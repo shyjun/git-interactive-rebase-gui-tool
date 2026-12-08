@@ -8,10 +8,13 @@ from PySide6.QtWidgets import (
 )
 from lib.git_helpers import (
     branch_exists,
+    checkout_branch,
     commit_exists,
     get_commit_subject,
     get_current_branch,
+    get_full_head_sha,
     get_merge_base,
+    get_recent_history_start,
     get_stash_history,
     get_tags_history,
     normalize_branch_ref,
@@ -23,6 +26,7 @@ from lib.dialogs import (
     BrowseBranchDialog,
     BrowseCommitLogDialog,
     BrowseFileLogDialog,
+    CheckoutBranchDialog,
     MergeBaseDialog,
     MergeBaseResultDialog,
     OpenFileAtRefDialog,
@@ -85,6 +89,55 @@ class BrowseMixin:
         viewer.setWindowFlags(viewer.windowFlags() | Qt.Window)
         viewer.show()
         _log(f"[browse] Branch viewer shown ({len(self.browse_windows)} browse windows open)")
+
+    def handle_checkout_branch(self):
+        """Checks out another branch after verifying the repo is clean and refreshed."""
+        if not self._check_not_viewer_mode():
+            return
+        if not self._check_no_unstaged_changes():
+            return
+        if not self._check_staged_changes():
+            return
+        if not self._check_head_unchanged():
+            return
+
+        dialog = CheckoutBranchDialog(self.repo_path, parent=self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        branch_name = dialog.branch_name
+        if not branch_name:
+            QMessageBox.warning(self, "No Branch Selected", "Please select or enter a branch name to checkout.")
+            return
+
+        current_branch = get_current_branch(self.repo_path)
+        if branch_name == current_branch:
+            QMessageBox.information(self, "Already on Branch", f"Already on branch '{branch_name}'.")
+            return
+
+        if not branch_exists(self.repo_path, branch_name):
+            QMessageBox.critical(self, "Branch Does Not Exist", f"The branch '{branch_name}' does not exist.")
+            return
+
+        if not self._check_no_unstaged_changes() or not self._check_staged_changes():
+            return
+
+        ok, err = checkout_branch(self.repo_path, branch_name)
+        if not ok:
+            QMessageBox.critical(self, "Checkout Failed", f"Could not checkout '{branch_name}':\n{err}")
+            return
+
+        new_branch = get_current_branch(self.repo_path) or branch_name
+        self.last_head_sha = get_full_head_sha(self.repo_path) or self.get_head_sha()
+        self.base_branch = None
+        self._showing_fallback = True
+        fallback_start = get_recent_history_start(self.repo_path, count=200)
+        if fallback_start:
+            self.commit_sha = fallback_start
+        self.load_history()
+        self._detect_base_async()
+        self.update_rebase_buttons()
+        _log(f"[checkout] Switched to branch '{new_branch}'")
+        QMessageBox.information(self, "Checkout Successful", f"Switched to branch '{new_branch}'.")
 
     def view_merge_commits(self, item):
         """Open a browse-style window showing commits from the merged branch."""

@@ -348,6 +348,10 @@ class MenusMixin:
         )
         submodules_action.triggered.connect(lambda *_: self.handle_submodules())
 
+        checkout_action = QAction("Checkout Branch", self)
+        checkout_action.setToolTip("Switch to another branch (requires a clean working tree).")
+        checkout_action.triggered.connect(lambda *_: self.handle_checkout_branch())
+
         menu.addAction(pr_diff_action)
         menu.addAction(view_commit_action)
         menu.addAction(cherry_pick_action)
@@ -368,6 +372,8 @@ class MenusMixin:
         menu.addAction(remove_file_action)
         menu.addSeparator()
         menu.addAction(submodules_action)
+        menu.addSeparator()
+        menu.addAction(checkout_action)
         return menu
 
     def _on_always_on_top_toggled(self, checked):

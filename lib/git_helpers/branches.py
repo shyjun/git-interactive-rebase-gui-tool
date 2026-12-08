@@ -279,3 +279,35 @@ def resolve_ref(repo_path, ref):
         return result.stdout.strip()
     except subprocess.CalledProcessError:
         return None
+
+
+def checkout_branch(repo_path, branch_name):
+    """Checks out a local branch or creates a local tracking branch for ``origin/<branch>``.
+
+    Returns ``(ok, error_message)``.
+    """
+    if branch_name.startswith("origin/"):
+        local_name = branch_name[len("origin/"):]
+        has_local = subprocess.run(
+            ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{local_name}"],
+            cwd=repo_path, capture_output=True,
+        ).returncode == 0
+        if has_local:
+            return False, (
+                f"Local branch '{local_name}' already exists. "
+                f"Select '{local_name}' instead of '{branch_name}'."
+            )
+        cmd = ["git", "checkout", "-t", branch_name]
+    else:
+        cmd = ["git", "checkout", branch_name]
+    try:
+        result = subprocess.run(
+            cmd, cwd=repo_path, capture_output=True, text=True,
+            encoding='utf-8', errors='replace',
+        )
+        if result.returncode == 0:
+            return True, ""
+        err = (result.stderr or result.stdout or "").strip() or f"git checkout exited with code {result.returncode}"
+        return False, err
+    except Exception as exc:
+        return False, str(exc)
