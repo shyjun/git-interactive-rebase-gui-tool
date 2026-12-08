@@ -76,6 +76,7 @@ A Python-based Git Interactive Rebase GUI tool to visually manage commit history
 * **Consolidated Diff**: Set a start commit, then diff any range of history (or from HEAD down to any commit) in one combined view.
 * **View PR Diff**: Open a read-only **PR Preview** showing the combined branch diff vs its merge-base.
 * **Browse Branch**: Open a separate read-only window for *any* other branch's history (with dimmed "viewer" styling so you always know it is read-only), then cherry-pick from it.
+* **Checkout Branch**: Switch to another local branch, or create a local tracking branch from an `origin/*` branch, via Repo menu → **Checkout Branch**. Requires a clean working tree; undo/redo, failsafe, and best-commit reset targets are re-based to the newly checked-out branch so they can never reset it to a commit from the previous branch.
 * **Browse File Log**: Open a separate read-only window showing the history of a single file, via **Browse File Log…** in the Repo menu or **Browse file log** in the file-wise view's right-click menu. History follows renames (`git log --follow`), and the diff pane is scoped to that file.
 * **Browse Log of a Commit**: Open a read-only history window for any commit (SHA or ref), prompted via **Browse Log of a Commit…** in the Repo menu with the number of commits to show.
 * **Browse Reflog**: Open a read-only window of the repository's HEAD reflog, with **Copy SHA** and **Show log** actions and double-click to open a commit's history.

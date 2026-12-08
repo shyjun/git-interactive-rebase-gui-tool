@@ -251,6 +251,7 @@ The **Repo** button in the main window's toolbar groups the repository-wide tool
 - **View a Commit…** → Open any commit by SHA in a read-only tabbed viewer (Plain / File-wise diff)
 - **Cherry-pick 1 Commit** → Cherry-pick a single commit by SHA (see [Cherry-pick](#31-cherry-pick))
 - **Browse Branch** → Open a read-only window of another branch's history (see [Browse Branch](#23-browse-branch))
+- **Checkout Branch** → Switch to another local branch, or create a local tracking branch from an `origin/*` branch, after confirming the working tree is clean; undo/redo and reset targets are re-based to the new branch
 - **Browse File Log** → Open a read-only window of a single file's history (see [Browse File Log](#24-browse-file-log))
 - **Blame a File** → Open a read-only blame viewer for a single file (see [Blame a file](#42-blame-a-file))
 - **Browse Log of a Commit** → Open a read-only history window for any commit SHA or ref, prompted with the number of commits to show (see [Browse Log of a Commit](#25-browse-log-of-a-commit))

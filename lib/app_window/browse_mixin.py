@@ -13,6 +13,7 @@ from lib.git_helpers import (
     get_commit_subject,
     get_current_branch,
     get_full_head_sha,
+    get_head_sha,
     get_merge_base,
     get_recent_history_start,
     get_stash_history,
@@ -127,7 +128,26 @@ class BrowseMixin:
             return
 
         new_branch = get_current_branch(self.repo_path) or branch_name
-        self.last_head_sha = get_full_head_sha(self.repo_path) or self.get_head_sha()
+        # A branch switch invalidates operation history and reset targets that
+        # belong to the previous branch. Clear them and re-base the failsafe on
+        # the new branch so Undo/Redo/BEST_COMMITID can never reset this branch
+        # to a commit from the old one.
+        new_head_full = get_full_head_sha(self.repo_path)
+        self.last_head = None
+        self.redo_head = None
+        self.undo_btn.setEnabled(False)
+        self.redo_btn.setEnabled(False)
+        self.best_commit_sha = None
+        self.best_commit_btn.setEnabled(False)
+        self.best_commit_btn.setText("Reset Hard to BEST_COMMITID (Not Set)")
+        self.consolidated_diff_start_sha = None
+        self._load_more_offset = 0
+        if getattr(self, "multi_select_mode", False):
+            self.exit_multi_select_mode()
+        if new_head_full:
+            self.start_time_full_head = new_head_full
+            self.start_time_head = get_head_sha(self.repo_path)
+            self.cached_current_head_full_sha = new_head_full
         self.base_branch = None
         self._showing_fallback = True
         fallback_start = get_recent_history_start(self.repo_path, count=200)
