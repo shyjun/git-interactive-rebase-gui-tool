@@ -118,6 +118,7 @@ def main():
 
     parser = argparse.ArgumentParser(description="git-interactive-rebase-gui-tool: A premium PySide6 GUI for interactive git rebasing.")
     parser.add_argument("-C", "--location", type=str, default=default_location())
+    parser.add_argument("--base", type=str, default=None, help="Rebase base commit SHA or ref (replaces positional base commit).")
     parser.add_argument("--viewer-mode", action="store_true", help="Run in read-only viewer mode.")
     parser.add_argument("--update", action="store_true", help="Update the tool to the latest version and exit.")
     parser.add_argument("--version", action="store_true", help="Print the tool's version (short git id) and exit.")
@@ -336,7 +337,18 @@ def main():
     browse_file = None
     browse_tag_name = None
 
-    if len(positional) == 0:
+    if args.base:
+        try:
+            res = subprocess.run(["git", "rev-parse", args.base], cwd=repo_path, check=True,
+                                 capture_output=True, encoding='utf-8', errors='replace')
+            commit_sha = res.stdout.strip()
+            _log(f"Using explicit --base '{args.base}' -> {commit_sha}")
+        except Exception as e:
+            _log(f"[error] could not resolve --base '{args.base}': {e}")
+            QMessageBox.critical(None, "Invalid --base",
+                f"Could not resolve base reference '{args.base}':\n\n{e}")
+            sys.exit(1)
+    elif len(positional) == 0:
         # No args: auto-detect base
         _log("No args provided. Will detect branch base after window opens.")
         _t = time.monotonic()
@@ -367,7 +379,7 @@ def main():
             _log(f"Arg '{arg}' is a tag. Browsing from tag.")
             browse_tag_name = arg
         elif _is_commit_ref(repo_path, arg):
-            _log(f"Arg '{arg}' is a commit ref. Resolving...")
+            _log(f"Arg '{arg}' is a commit ref. Opening commit log viewer...")
             try:
                 res = subprocess.run(["git", "rev-parse", arg], cwd=repo_path, check=True,
                                      capture_output=True, encoding='utf-8', errors='replace')
@@ -378,8 +390,8 @@ def main():
                     "If a clone or other git operation is still running, "
                     "wait for it to finish and try again.")
                 sys.exit(1)
-            commit_sha = res.stdout.strip()
-            _log(f"Resolved '{arg}' -> {commit_sha}")
+            browse_branch = res.stdout.strip()
+            _log(f"Resolved '{arg}' -> {browse_branch}")
         else:
             QMessageBox.critical(None, "Error", f"Cannot understand argument: '{arg}'\n\nNot a file, directory, branch, tag, or commit reference.")
             sys.exit(1)
