@@ -51,6 +51,7 @@ from lib.git_helpers import (
     get_commit_metadata_and_message,
     get_file_diff_between,
     get_file_diff_only_in_commit,
+    get_rename_diff_between,
     get_rename_diff_in_commit,
     get_staged_file_diff,
     get_unstaged_file_diff,
@@ -91,6 +92,13 @@ def _find_main_window(widget):
             return w
         w = w.parent()
     return None
+
+
+def _entry_path(entry):
+    """Return the working-tree path for a (status, path1, path2) file entry."""
+    if not entry:
+        return ""
+    return entry[2] if entry[0] == 'R' else entry[1]
 
 
 class CollapsibleSplitterFilter(QObject):
@@ -842,11 +850,14 @@ class CommitDiffDialogBase(QDialog):
 
     def _checked_filewise_files(self):
         """Return list of checked file paths in the filewise list."""
-        return [
-            ((entry[2] if entry[0] == 'R' else entry[1]) if (entry := item.data(FILE_ENTRY_ROLE)) else item.text())
-            for i in range(self.filewise_file_list.count())
-            if (item := self.filewise_file_list.item(i)).checkState() == Qt.Checked
-        ]
+        files = []
+        for i in range(self.filewise_file_list.count()):
+            item = self.filewise_file_list.item(i)
+            if item.checkState() != Qt.Checked:
+                continue
+            entry = item.data(FILE_ENTRY_ROLE)
+            files.append(_entry_path(entry) if entry else item.text())
+        return files
 
     def _refresh_diff_view(self, checked_files, diff_view, search_bar):
         if not checked_files:
@@ -1123,6 +1134,10 @@ class BranchDiffDialog(CommitDiffDialogBase):
         self.setup_common_ui(f"{title} — {display_start[:8]} → {end_sha[:8]}")
         self.colors = self.setup_colors(parent, colors)
         file_stats = self.merge_mode_changes(file_stats, diff_text)
+        self._file_entries = {
+            _entry_path(entry): entry
+            for entry in files if isinstance(entry, (list, tuple))
+        }
 
         header_text = f"<b>{title}</b><br><b>{display_start[:8]}</b> → <b>{end_sha[:8]}</b> - {num_commits} commits"
         if description:
@@ -1164,7 +1179,15 @@ class BranchDiffDialog(CommitDiffDialogBase):
         self.set_diff_layout_mode(saved_mode)
 
     def _get_file_diff(self, filepath):
-        return get_file_diff_between(self.repo_path, self.start_sha, self.end_sha, filepath)
+        """Get the range diff for *filepath*, preserving rename metadata."""
+        try:
+            entry = self._file_entries.get(filepath)
+            if entry and entry[0] == 'R':
+                return get_rename_diff_between(
+                    self.repo_path, self.start_sha, self.end_sha, entry[1], entry[2])
+            return get_file_diff_between(self.repo_path, self.start_sha, self.end_sha, filepath)
+        except Exception as e:
+            return f"Error loading diff: {e}"
 
     def show_treewise_context_menu(self, pos):
         item = self.treewise_tree.itemAt(pos)
@@ -1206,7 +1229,10 @@ class BranchDiffDialog(CommitDiffDialogBase):
     def show_filewise_context_menu(self, pos):
         if not (item := self.filewise_file_list.itemAt(pos)):
             return
-        target_path = item.text()
+        entry = item.data(FILE_ENTRY_ROLE)
+        target_path = _entry_path(entry) if entry else item.text()
+        if not target_path:
+            return
         menu = QMenu(self)
         head = _get_head_sha(self.repo_path)
         checked_files = self._checked_filewise_files()

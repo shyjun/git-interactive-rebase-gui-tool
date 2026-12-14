@@ -66,6 +66,7 @@ from .diffs import (
     get_files_between,
     get_file_stats_between,
     get_file_diff_between,
+    get_rename_diff_between,
     get_unstaged_diff,
     get_unstaged_file_stats,
     get_unstaged_file_diff,

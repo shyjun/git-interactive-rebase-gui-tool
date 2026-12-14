@@ -100,12 +100,47 @@ def get_diff_between(repo_path, start_sha, end_sha):
         raise Exception(f"Failed to fetch branch diff: {e.stderr}")
 
 
+def _parse_name_status_z(output):
+    """Parse ``git diff --name-status -z`` output into (status, path1, path2) tuples.
+
+    Each record is a status field (``A``, ``M``, ``D``, ``R100``, ...)
+    followed by NUL-separated paths. Renames carry two paths (old, new); all
+    other statuses carry one. Splitting on NUL keeps paths containing tabs or
+    newlines intact.
+    """
+    entries = []
+    fields = output.split("\0")
+    i, n = 0, len(fields)
+    while i < n:
+        status = fields[i]
+        if not status:
+            i += 1
+            continue
+        code = status[0]
+        if code == 'R' and i + 2 < n:
+            entries.append(('R', fields[i + 1], fields[i + 2]))
+            i += 3
+        elif i + 1 < n:
+            entries.append((code, fields[i + 1], ''))
+            i += 2
+        else:
+            break
+    return entries
+
+
 def get_files_between(repo_path, start_sha, end_sha):
-    """Returns the list of file paths changed between *start_sha* and *end_sha*."""
+    """Returns (status, path1, path2) tuples for files changed between *start_sha* and *end_sha*.
+
+    This is the net diff between the two endpoints, so a file added and then
+    deleted inside the range does not appear. status is a single letter — A
+    (added), D (deleted), M (modified), R (renamed), T (type changed), etc. —
+    matching :func:`get_commit_files_with_status`. For renames path1 is the
+    old path and path2 the new one; otherwise path2 is empty.
+    """
     try:
-        cmd = ["git", "diff", "--name-only", start_sha, end_sha]
+        cmd = ["git", "diff", "--name-status", "-z", "-M", start_sha, end_sha]
         result = subprocess.run(cmd, cwd=repo_path, capture_output=True, text=True, check=True, encoding='utf-8', errors='replace')
-        return [f for f in result.stdout.strip().split('\n') if f.strip()]
+        return _parse_name_status_z(result.stdout)
     except subprocess.CalledProcessError as e:
         raise Exception(f"Failed to list changed files: {e.stderr}")
 
@@ -115,6 +150,18 @@ def get_file_diff_between(repo_path, start_sha, end_sha, filepath):
     return _pad_diff_separators(
         _git_capture(repo_path, ["git", "diff", start_sha, end_sha, "--", filepath],
                      "Failed to get file diff"))
+
+
+def get_rename_diff_between(repo_path, start_sha, end_sha, old_path, new_path):
+    """Returns the diff section for a renamed file between two commits.
+
+    Both paths must be passed as pathspecs so git keeps rename detection
+    intact (``similarity index``, ``rename from``/``rename to``); filtering on
+    the new path alone would make git report the file as newly added.
+    """
+    return _pad_diff_separators(
+        _git_capture(repo_path, ["git", "diff", "-M", start_sha, end_sha, "--", old_path, new_path],
+                     "Failed to get rename diff"))
 
 
 def get_file_stats_between(repo_path, start_sha, end_sha):
