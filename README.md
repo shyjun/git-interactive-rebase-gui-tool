@@ -73,7 +73,7 @@ A Python-based Git Interactive Rebase GUI tool to visually manage commit history
 * **Search inside diffs**: Press **Ctrl+F** to search within the currently displayed diff, with match-case, whole-word, and next/previous navigation.
 * **File-wise diff viewer**: Browse commit changes file by file for easier review (renames shown as one `old => new` row).
 * **File-list hover toolbar**: Hovering any file list (File-wise, Tree-wise, and the equivalent lists in dialogs) reveals a floating toolbar: **Filter files** (live text filter with match counter and navigation), **Select all**, **Select none**, and a sticky **Show only selected** toggle that hides unchecked rows so you can review and untick exactly what is selected.
-* **Consolidated Diff**: Set a start commit, then diff any range of history (or from HEAD down to any commit) in one combined view.
+* **Consolidated Diff**: Set a start commit, then diff any range of history (or from HEAD down to any commit) in one combined view. The File-wise and Tree-wise tabs mark added files as `(Added new file)`, deleted files as `(Deleted)`, and renames as `old => new`.
 * **View PR Diff**: Open a read-only **PR Preview** showing the combined branch diff vs its merge-base.
 * **Browse Branch**: Open a separate read-only window for *any* other branch's history (with dimmed "viewer" styling so you always know it is read-only), then cherry-pick from it.
 * **Checkout Branch**: Switch to another local branch, or create a local tracking branch from an `origin/*` branch, via Repo menu → **Checkout Branch**. Requires a clean working tree; undo/redo, failsafe, and best-commit reset targets are re-based to the newly checked-out branch so they can never reset it to a commit from the previous branch.

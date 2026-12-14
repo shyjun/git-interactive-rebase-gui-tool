@@ -1004,6 +1004,8 @@ Diff any range of history in one combined view.
 
 The result opens in a read-only combined view. You can also set the start commit by right-clicking **"Mark the selected from commit for consolidated diff"**.
 
+The File-wise and Tree-wise tabs compare the two endpoints directly, so added files are marked `filename (Added new file)`, deleted files `filename (Deleted)`, and renames appear as one `old => new` row (selecting it shows the rename diff, not a full-file add).
+
 ---
 
 ## 30. Find Merge-base
