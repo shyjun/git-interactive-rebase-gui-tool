@@ -128,7 +128,7 @@ Screenshots: [docs/screenshots.md §22 Origin Options](docs/screenshots.md#22-or
 * **Crash report dialog**: If an unexpected error ever crashes the tool, a dialog shows the complete traceback (in your configured font) with **Copy to Clipboard** and **Open GitHub Issue** (issue title/body pre-filled), plus **Noted. Continue** to keep the app running or **Exit App** to quit cleanly.
 * **Auto-background on launch**: When run from a terminal, the tool automatically detaches and runs in the background, returning the terminal immediately.
 * **Tree view in file dialogs**: Stage files and commit staged changes dialogs include a Tree View tab with folder hierarchy, checkboxes, and stats.
-* **Full Height Diff View**: Toggle button below the diff pane maximizes diff viewing area by collapsing commit details and hiding bottom controls — click again to restore.
+* **Full Height Diff View**: Toggle button below the diff pane maximizes diff viewing area by collapsing commit details and hiding bottom controls — click again to restore. While active, **git fetch/pull** and **git push [--force]** buttons appear in the main control row (before Git Diff) so remote actions stay reachable.
 * **Collapsible commit details**: Click the disclosure arrow (▼/▶) on the commit header to collapse/expand the message, giving more space to the diff.
 * **Collapsible file lists**: Click File-wise Diff or Tree-wise Diff tab titles to toggle file list visibility. Switching to a tab auto-expands its file list; selecting a new commit resets both to collapsed.
 

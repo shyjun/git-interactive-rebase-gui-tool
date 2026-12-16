@@ -1311,7 +1311,7 @@ This prevents accidental data loss when the staging area contains changes that c
 
 ## 51. Full Height Diff View
 
-**Description:** A **▼ Full Height ▼** toggle button sits below the commit list and diff pane, spanning the full window width. The button is **always visible** in the main window (regardless of diff pane visibility). Clicking it collapses the commit message header and hides all bottom control groups (failsafe, origin, multi-select, rebase) to maximize the diff viewing area. The button text changes to **▲ Show buttons ▲**.
+**Description:** A **▼ Full Height ▼** toggle button sits below the commit list and diff pane, spanning the full window width. The button is **always visible** in the main window (regardless of diff pane visibility). Clicking it collapses the commit message header and hides all bottom control groups (failsafe, origin, multi-select, rebase) to maximize the diff viewing area. The button text changes to **▲ Show buttons ▲**. While full height is active, the main control row gains **git fetch/pull** and **git push [--force]** buttons (before **Git Diff**) — the same dialogs and safety checks as the Origin group — so you can sync with the remote without leaving full height.
 
 Clicking **▲ Show buttons ▲** restores the normal layout — the commit message expands and only the control groups that were enabled via the Configure menu reappear.
 
