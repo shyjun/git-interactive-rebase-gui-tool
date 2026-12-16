@@ -466,6 +466,20 @@ class UIMixin:
         self.git_status_btn.setToolTip("Run 'git status' and show the output.")
         self.git_status_btn.setMinimumHeight(40)
         self._set_git_status_icon(self.git_status_btn)
+        # Shortcuts shown only in full-height mode, mirroring the Origin
+        # group's fetch/pull and push actions.
+        self.full_height_fetch_btn = QPushButton("git fetch/pull")
+        self.full_height_fetch_btn.setToolTip(
+            "Fetch from the remote and integrate changes — choose merge, rebase, or fetch only.")
+        self.full_height_fetch_btn.setMinimumHeight(40)
+        self.full_height_fetch_btn.setMinimumWidth(100)
+        self.full_height_fetch_btn.setVisible(False)
+        self.full_height_push_btn = QPushButton("git push [--force]")
+        self.full_height_push_btn.setToolTip(
+            "Push commits to remote (options: normal, force, force-with-lease).")
+        self.full_height_push_btn.setMinimumHeight(40)
+        self.full_height_push_btn.setMinimumWidth(100)
+        self.full_height_push_btn.setVisible(False)
         self.pop_stash_btn = QPushButton("Pop app created stash")
         self.pop_stash_btn.setToolTip("Pop the app-created stash (git stash pop).")
         self._set_pop_stash_icon(self.pop_stash_btn)
@@ -508,6 +522,8 @@ class UIMixin:
         self.rescan_btn.clicked.connect(self.handle_rescan_repo)
         self.git_diff_btn.clicked.connect(lambda: self.handle_view_unstaged_diff())
         self.git_status_btn.clicked.connect(self.handle_git_status)
+        self.full_height_fetch_btn.clicked.connect(self.handle_git_pull)
+        self.full_height_push_btn.clicked.connect(self.handle_git_push_force)
         self.pop_stash_btn.clicked.connect(self.handle_pop_managed_stash)
         self.undo_btn.clicked.connect(self.handle_undo)
         self.redo_btn.clicked.connect(self.handle_redo)
@@ -585,6 +601,8 @@ class UIMixin:
 
         controls_layout.addStretch()
         controls_layout.addWidget(self.pop_stash_btn)
+        controls_layout.addWidget(self.full_height_fetch_btn)
+        controls_layout.addWidget(self.full_height_push_btn)
         controls_layout.addWidget(self.git_diff_btn)
         controls_layout.addWidget(self.git_status_btn)
         controls_layout.addWidget(self.repo_btn)
@@ -986,6 +1004,13 @@ class UIMixin:
             self.rebase_group.setVisible(self.show_rebase_options)
             self.full_view_btn.setText("\u25BC Full Height \u25BC")
             self.full_view_btn.setToolTip("Expand diff pane to full height, hiding the commit message.")
+
+        self._update_full_height_network_buttons()
+
+    def _update_full_height_network_buttons(self):
+        """Show the Fetch/Pull and Push shortcuts only in full-height mode."""
+        for btn in (self.full_height_fetch_btn, self.full_height_push_btn):
+            btn.setVisible(self._full_diff_view)
 
     def _toggle_filewise_file_list(self):
         _log("[diff] _toggle_filewise_file_list start")
