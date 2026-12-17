@@ -490,7 +490,7 @@ Update the commit message without changing the commit contents.
 
 ![Rephrase Commit](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/rephrase-and-drop-commit.webp)
 
-**Description:** Right-click a commit and select "Rephrase" to open the rephrase dialog. Edit the commit message and click "Confirm" to apply the new message.
+**Description:** Right-click a commit and select "Rephrase" to open the rephrase dialog. Edit the commit message and click **"Proceed"** to apply the new message (or **"Cancel"** to discard it).
 
 ---
 
