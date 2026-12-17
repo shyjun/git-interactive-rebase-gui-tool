@@ -59,56 +59,6 @@ class DropDialog(DiffViewerDialog):
         self.btn_layout.addWidget(self.no_btn)
 
 
-class RephraseDialog(QDialog):
-    """Dialog for editing commit message."""
-    def __init__(self, sha, current_message, font_size=10, font_family=None, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(f"Rephrase Commit: {sha}")
-        self.setMinimumSize(600, 400)
-        self.font_size = font_size
-        self.font_family = font_family
-
-        layout = QVBoxLayout(self)
-
-        label = QLabel(f"Edit commit message for: <b>{sha}</b>")
-        layout.addWidget(label)
-
-        self.message_edit = QTextEdit()
-        self.message_edit.setAcceptRichText(False)
-        self.message_edit.setFont(mono_font(self.font_size, family=self.font_family))
-        self.message_edit.setPlainText(current_message)
-        layout.addWidget(self.message_edit)
-
-        btn_layout = QHBoxLayout()
-        btn_layout.addStretch()
-
-        self.apply_btn = QPushButton("Apply")
-        self.discard_btn = QPushButton("Discard")
-
-        for btn in [self.apply_btn, self.discard_btn]:
-            btn.setMinimumWidth(120)
-            btn.setMinimumHeight(40)
-            btn.setProperty("class", "dialog-btn")
-
-        self.apply_btn.clicked.connect(self.accept)
-        self.discard_btn.clicked.connect(self.reject)
-
-        self.message_edit.textChanged.connect(self.on_text_changed)
-        self.on_text_changed()
-
-        btn_layout.addWidget(self.apply_btn)
-        btn_layout.addWidget(self.discard_btn)
-        btn_layout.addStretch()
-
-        layout.addLayout(btn_layout)
-
-    def get_message(self):
-        return self.message_edit.toPlainText().strip()
-
-    def on_text_changed(self):
-        self.apply_btn.setEnabled(bool(self.message_edit.toPlainText().strip()))
-
-
 class CherryPickDialog(QDialog):
     """Dialog for entering a commit SHA to cherry-pick."""
     def __init__(self, font_size=10, font_family=None, parent=None):

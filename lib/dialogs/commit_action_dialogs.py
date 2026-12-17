@@ -15,7 +15,6 @@ from .split_drop_dialogs import (
 )
 from .confirmation_dialogs import (
     DropDialog,
-    RephraseDialog,
     CherryPickDialog,
     RevertCommitDialog,
     SquashDialog,
@@ -37,7 +36,6 @@ __all__ = [
     "AggressiveRemoveConfirmationDialog",
     "RefineFileSelectDialog",
     "DropDialog",
-    "RephraseDialog",
     "CherryPickDialog",
     "RevertCommitDialog",
     "SquashDialog",

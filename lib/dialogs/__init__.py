@@ -24,7 +24,6 @@ from .commit_action_dialogs import (
     NewCommitMessageDialog,
     ProgressDialog,
     RefineFileSelectDialog,
-    RephraseDialog,
     RevertCommitDialog,
     SplitCommitDialog,
     SquashDialog,

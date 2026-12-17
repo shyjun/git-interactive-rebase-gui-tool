@@ -18,9 +18,9 @@ from lib.git_helpers import (
 )
 from lib.dialogs import (
     ApplyPatchDialog,
+    NewCommitMessageDialog,
     ProgressDialog,
     RefTargetDialog,
-    RephraseDialog,
     RevertCommitDialog,
     SingleCommitViewDialog,
     TagCommitDialog,
@@ -90,7 +90,14 @@ class CommitOpsMixin:
         _log(f"Preparing to rephrase {sha}...")
         try:
             current_message = get_full_commit_message(self.repo_path, sha)
-            dialog = RephraseDialog(sha, current_message, self.current_font_size, self.current_font_family, self)
+            dialog = NewCommitMessageDialog(
+                f"Rephrase Commit: {sha}",
+                f"Edit commit message for: <b>{sha}</b>",
+                current_message,
+                self.current_font_size,
+                self.current_font_family,
+                self,
+            )
             if dialog.exec() == QDialog.Accepted:
                 new_message = dialog.get_message()
                 if new_message != current_message:
