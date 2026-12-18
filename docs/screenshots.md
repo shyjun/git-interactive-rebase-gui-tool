@@ -490,7 +490,7 @@ Update the commit message without changing the commit contents.
 
 ![Rephrase Commit](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/rephrase-and-drop-commit.webp)
 
-**Description:** Right-click a commit and select "Rephrase" to open the rephrase dialog. Edit the commit message and click **"Proceed"** to apply the new message (or **"Cancel"** to discard it).
+**Description:** Right-click a commit and select "Rephrase" to open the rephrase dialog. Edit the commit message and click **"Proceed"** to apply the new message. Clicking **"Cancel"**, pressing `Esc`, or closing the window asks **"Discard Commit Message?"** first (default **No**), so an accidental keystroke cannot lose your edits.
 
 ---
 
@@ -1513,7 +1513,7 @@ Keyboard shortcuts for faster navigation and workflow.
 | Shortcut | Action |
 |----------|--------|
 | `/` | Focus the commit search bar |
-| `Esc` | Clear search, close dialogs (except progress dialogs), exit search mode, or exit multi-select mode |
+| `Esc` | Clear search, close dialogs (commit-message prompts confirm before discarding; progress dialogs stay open), exit search mode, or exit multi-select mode |
 | `Ctrl+F` | Focus the diff search bar (available in every diff view) |
 | `Ctrl+Q` | Exit the application |
 | `Ctrl+Z` | Undo the last operation (disabled while editing text) |
@@ -1524,5 +1524,5 @@ Keyboard shortcuts for faster navigation and workflow.
 
 **Notes:**
 
-- `Esc` behaves contextually and may close dialogs, clear filters, exit search, or exit multi-select mode depending on the active state. **Progress dialogs** shown during operations (rebase, reset, fetch/pull/push, etc.) are not dismissible with Esc or the window close button — they close automatically when the operation completes. Fetch and push dialogs additionally offer an **Abort** button, which stops a running network operation immediately (reported as *aborted*, not failed).
+- `Esc` behaves contextually and may close dialogs, clear filters, exit search, or exit multi-select mode depending on the active state. Closing a commit-message dialog (`Esc`, **Cancel**, or the window close button) asks **"Discard Commit Message?"** first (default **No**). **Progress dialogs** shown during operations (rebase, reset, fetch/pull/push, etc.) are not dismissible with Esc or the window close button — they close automatically when the operation completes. Fetch and push dialogs additionally offer an **Abort** button, which stops a running network operation immediately (reported as *aborted*, not failed).
 - `Ctrl+F` focuses the diff search bar, which is available in every diff view (see [Diff Search Bar](#9-diff-search-bar)).
