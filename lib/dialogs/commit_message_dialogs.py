@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
 )
 from lib.app_window.helpers import mono_font
 
@@ -61,3 +62,26 @@ class NewCommitMessageDialog(QDialog):
 
     def on_text_changed(self):
         self.proceed_btn.setEnabled(bool(self.message_edit.toPlainText().strip()))
+
+    def _confirm_discard(self):
+        box = QMessageBox(
+            QMessageBox.Question,
+            "Discard Commit Message?",
+            "Are you sure you want to cancel and discard your commit message?",
+            QMessageBox.Yes | QMessageBox.No,
+            self,
+        )
+        box.setDefaultButton(QMessageBox.No)
+        box.setEscapeButton(QMessageBox.No)
+        return box.exec() == QMessageBox.Yes
+
+    def reject(self):
+        if self._confirm_discard():
+            super().reject()
+
+    def closeEvent(self, event):
+        if self._confirm_discard():
+            event.accept()
+            super().reject()
+        else:
+            event.ignore()
