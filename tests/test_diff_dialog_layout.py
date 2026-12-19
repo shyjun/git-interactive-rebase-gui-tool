@@ -1,8 +1,9 @@
-"""Unit tests for horizontal vs vertical (right-pane) layout options in diff dialogs."""
+"""Unit tests for bottom vs left/right (side-pane) layout options in diff dialogs."""
 
 import os
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -31,10 +32,13 @@ class TestDiffDialogLayoutOptions(unittest.TestCase):
             parent=None,
         )
         self.assertTrue(hasattr(dlg, "radio_diff_horiz"))
+        self.assertTrue(hasattr(dlg, "radio_diff_left"))
         self.assertTrue(hasattr(dlg, "radio_diff_vert"))
         self.assertEqual(dlg.radio_diff_horiz.text(), "Diff: Bottom")
+        self.assertEqual(dlg.radio_diff_left.text(), "Diff: Left")
         self.assertEqual(dlg.radio_diff_vert.text(), "Diff: Right")
         self.assertTrue(bool(dlg.radio_diff_horiz.toolTip()))
+        self.assertTrue(bool(dlg.radio_diff_left.toolTip()))
         self.assertTrue(bool(dlg.radio_diff_vert.toolTip()))
 
     def test_toggle_to_vertical_shows_right_pane_and_hides_tab_diffs(self):
@@ -81,6 +85,7 @@ class TestDiffDialogLayoutOptions(unittest.TestCase):
             parent=None,
         )
         self.assertTrue(hasattr(dlg, "radio_diff_horiz"))
+        self.assertTrue(hasattr(dlg, "radio_diff_left"))
         self.assertTrue(hasattr(dlg, "radio_diff_vert"))
 
         # Default is horiz
@@ -92,6 +97,162 @@ class TestDiffDialogLayoutOptions(unittest.TestCase):
         self.assertEqual(dlg._diff_layout_mode, "vertical")
         self.assertFalse(dlg.v_diff_container.isHidden())
         self.assertTrue(dlg.filewise_diff_container.isHidden())
+
+    def test_toggle_to_left_shows_left_pane_and_hides_tab_diffs(self):
+        from lib.dialogs.diff_dialogs import SingleCommitViewDialog
+
+        dlg = SingleCommitViewDialog(
+            repo_path=os.getcwd(),
+            sha="18dd7c0f6",
+            font_size=10,
+            font_family=None,
+            parent=None,
+        )
+        # Default bottom layout: left pane first, hidden side pane second.
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.left_pane), 0)
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.v_diff_container), 1)
+
+        dlg.radio_diff_left.setChecked(True)
+        self.assertEqual(dlg._diff_layout_mode, "left")
+        self.assertTrue(dlg.radio_diff_left.isChecked())
+        self.assertFalse(dlg.radio_diff_horiz.isChecked())
+        self.assertFalse(dlg.radio_diff_vert.isChecked())
+        self.assertFalse(dlg.v_diff_container.isHidden())
+        self.assertTrue(dlg.filewise_diff_container.isHidden())
+        self.assertTrue(dlg.treewise_diff_container.isHidden())
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.v_diff_container), 0)
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.left_pane), 1)
+
+        dlg.radio_diff_horiz.setChecked(True)
+        self.assertEqual(dlg._diff_layout_mode, "horiz")
+        self.assertTrue(dlg.v_diff_container.isHidden())
+        self.assertFalse(dlg.filewise_diff_container.isHidden())
+        self.assertFalse(dlg.treewise_diff_container.isHidden())
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.left_pane), 0)
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.v_diff_container), 1)
+
+    def test_left_and_right_switch_without_passing_through_bottom(self):
+        from lib.dialogs.diff_dialogs import SingleCommitViewDialog
+
+        dlg = SingleCommitViewDialog(
+            repo_path=os.getcwd(),
+            sha="18dd7c0f6",
+            font_size=10,
+            font_family=None,
+            parent=None,
+        )
+        dlg.radio_diff_vert.setChecked(True)
+        self.assertEqual(dlg._diff_layout_mode, "vertical")
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.left_pane), 0)
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.v_diff_container), 1)
+        self.assertFalse(dlg.v_diff_container.isHidden())
+
+        dlg.radio_diff_left.setChecked(True)
+        self.assertEqual(dlg._diff_layout_mode, "left")
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.v_diff_container), 0)
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.left_pane), 1)
+        self.assertFalse(dlg.v_diff_container.isHidden())
+        self.assertTrue(dlg.filewise_diff_container.isHidden())
+        self.assertTrue(dlg.treewise_diff_container.isHidden())
+
+        dlg.radio_diff_vert.setChecked(True)
+        self.assertEqual(dlg._diff_layout_mode, "vertical")
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.left_pane), 0)
+        self.assertEqual(dlg.outer_splitter.indexOf(dlg.v_diff_container), 1)
+
+    def test_left_to_bottom_restores_collapse_state(self):
+        from lib.dialogs.diff_dialogs import SingleCommitViewDialog
+
+        dlg = SingleCommitViewDialog(
+            repo_path=os.getcwd(),
+            sha="18dd7c0f6",
+            font_size=10,
+            font_family=None,
+            parent=None,
+        )
+        dlg.radio_diff_left.setChecked(True)
+        self.assertFalse(dlg.filewise_file_list.isHidden(),
+                         "filewise list must expand in left layout")
+        self.assertIn("\u25BC", dlg.tab_widget.tabText(dlg._filewise_tab_idx))
+
+        dlg.radio_diff_horiz.setChecked(True)
+        self.assertTrue(dlg.filewise_file_list.isHidden(),
+                        "filewise list should stay collapsed after left→bottom")
+        self.assertTrue(dlg.treewise_tree.isHidden())
+        self.assertIn("\u25B6", dlg.tab_widget.tabText(dlg._filewise_tab_idx))
+        self.assertIn("\u25B6", dlg.tab_widget.tabText(dlg._treewise_tab_idx))
+        dlg._toggle_filewise_file_list()
+        self.assertFalse(dlg.filewise_file_list.isHidden(),
+                         "filewise list must expand after toggle post-cycle")
+
+    def test_left_layout_syncs_side_pane_on_plain_and_file_tabs(self):
+        from PySide6.QtCore import Qt
+        from lib.dialogs.diff_dialogs import BranchDiffDialog
+
+        dlg = BranchDiffDialog(
+            repo_path=os.getcwd(),
+            start_sha="11111111",
+            end_sha="22222222",
+            num_commits=2,
+            diff_text="diff --git a/foo.c b/foo.c\n+test\n",
+            files=["foo.c"],
+            file_stats={"foo.c": (1, 0, 0, 0)},
+            parent=None,
+        )
+        dlg._get_file_diff = lambda f: f"diff for {f}\n"
+        dlg.radio_diff_left.setChecked(True)
+
+        # Plain tab mirrors its diff into the left pane.
+        self.assertIn("+test", dlg.v_diff_view.toPlainText())
+
+        # Filewise tab: ticking a file updates the left pane.
+        dlg.tab_widget.setCurrentIndex(dlg._filewise_tab_idx)
+        dlg.filewise_file_list.item(0).setCheckState(Qt.Checked)
+        self.assertIn("diff for foo.c", dlg.v_diff_view.toPlainText())
+
+        # Treewise tab keeps the same combined diff in the left pane.
+        dlg.tab_widget.setCurrentIndex(dlg._treewise_tab_idx)
+        self.assertIn("diff for foo.c", dlg.v_diff_view.toPlainText())
+
+    def _restore_branch_dialog_for_saved_mode(self, saved_mode):
+        from lib.dialogs.diff_dialogs import BranchDiffDialog
+
+        fake_settings = mock.MagicMock()
+        fake_settings.value.return_value = saved_mode
+        with mock.patch.dict(os.environ):
+            os.environ.pop("PYTEST_CURRENT_TEST", None)
+            with mock.patch(
+                "lib.dialogs.diff_dialogs.tool_settings",
+                return_value=fake_settings,
+            ):
+                return BranchDiffDialog(
+                    repo_path=os.getcwd(),
+                    start_sha="11111111",
+                    end_sha="22222222",
+                    num_commits=1,
+                    diff_text="diff --git a/foo.c b/foo.c\n+test\n",
+                    files=["foo.c"],
+                    file_stats={"foo.c": (1, 0, 0, 0)},
+                    parent=None,
+                )
+
+    def test_restore_saved_left_and_legacy_vertical_layouts(self):
+        dlg_left = self._restore_branch_dialog_for_saved_mode("left")
+        self.assertEqual(dlg_left._diff_layout_mode, "left")
+        self.assertTrue(dlg_left.radio_diff_left.isChecked())
+        self.assertEqual(dlg_left.outer_splitter.indexOf(dlg_left.v_diff_container), 0)
+        self.assertFalse(dlg_left.v_diff_container.isHidden())
+
+        dlg_right = self._restore_branch_dialog_for_saved_mode("vertical")
+        self.assertEqual(dlg_right._diff_layout_mode, "vertical")
+        self.assertTrue(dlg_right.radio_diff_vert.isChecked())
+        self.assertEqual(dlg_right.outer_splitter.indexOf(dlg_right.v_diff_container), 1)
+        self.assertFalse(dlg_right.v_diff_container.isHidden())
+
+        dlg_unknown = self._restore_branch_dialog_for_saved_mode("bogus")
+        self.assertEqual(dlg_unknown._diff_layout_mode, "horiz")
+        self.assertTrue(dlg_unknown.radio_diff_horiz.isChecked())
+        self.assertTrue(dlg_unknown.v_diff_container.isHidden())
 
 
     def test_filewise_tree_tabs_expandable_on_open(self):

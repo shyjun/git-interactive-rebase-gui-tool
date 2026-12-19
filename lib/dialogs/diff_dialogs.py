@@ -222,57 +222,101 @@ class CommitDiffDialogBase(QDialog):
         ctrl_q.activated.connect(self.close)
 
     def _build_layout_toggle_widget(self):
-        """Build the radio button group for switching diff layout (horizontal vs vertical/right pane)."""
+        """Build the radio button group for switching diff layout (bottom vs left/right pane)."""
         toggle_widget = QWidget()
         toggle_layout = QHBoxLayout(toggle_widget)
         toggle_layout.setContentsMargins(6, 2, 6, 2)
         toggle_layout.setSpacing(10)
 
         self.radio_diff_horiz = QRadioButton("Diff: Bottom")
+        self.radio_diff_left = QRadioButton("Diff: Left")
         self.radio_diff_vert = QRadioButton("Diff: Right")
         self.radio_diff_horiz.setToolTip("Show the diff pane below the file list")
+        self.radio_diff_left.setToolTip("Show the diff pane on the left side for more vertical space")
         self.radio_diff_vert.setToolTip("Show the diff pane on the right side for more vertical space")
         self.radio_diff_horiz.setCursor(Qt.PointingHandCursor)
+        self.radio_diff_left.setCursor(Qt.PointingHandCursor)
         self.radio_diff_vert.setCursor(Qt.PointingHandCursor)
 
         self.layout_button_group = QButtonGroup(self)
         self.layout_button_group.addButton(self.radio_diff_horiz)
+        self.layout_button_group.addButton(self.radio_diff_left)
         self.layout_button_group.addButton(self.radio_diff_vert)
 
         toggle_layout.addWidget(self.radio_diff_horiz)
+        toggle_layout.addWidget(self.radio_diff_left)
         toggle_layout.addWidget(self.radio_diff_vert)
         toggle_widget.setStyleSheet(
             "QWidget { border: 1px solid #666; border-radius: 4px; padding: 1px 4px; } "
             "QRadioButton { border: none; font-size: 11px; }"
         )
 
-        saved = "horiz" if os.environ.get("PYTEST_CURRENT_TEST") else tool_settings().value("diff_dialog_layout", "horiz", type=str)
-        if saved == "vertical":
-            self.radio_diff_vert.setChecked(True)
-        else:
-            self.radio_diff_horiz.setChecked(True)
-
-        self.radio_diff_horiz.toggled.connect(
-            lambda checked: self.set_diff_layout_mode("horiz" if checked else "vertical")
-        )
+        self._select_layout_radio(self._saved_layout_mode())
+        for btn, mode in (
+            (self.radio_diff_horiz, "horiz"),
+            (self.radio_diff_left, "left"),
+            (self.radio_diff_vert, "vertical"),
+        ):
+            btn.toggled.connect(
+                lambda checked, m=mode: self.set_diff_layout_mode(m) if checked else None
+            )
         return toggle_widget
 
+    @staticmethod
+    def _normalize_layout_mode(mode):
+        """Return a supported layout mode, falling back to 'horiz' for unknown values."""
+        return mode if mode in ("horiz", "left", "vertical") else "horiz"
+
+    @staticmethod
+    def _is_side_layout(mode):
+        """Return True for the dedicated full-height pane layouts (left or right)."""
+        return mode in ("vertical", "left")
+
+    def _saved_layout_mode(self):
+        """Return the persisted layout mode (tests always start in 'horiz')."""
+        if os.environ.get("PYTEST_CURRENT_TEST"):
+            return "horiz"
+        return self._normalize_layout_mode(
+            tool_settings().value("diff_dialog_layout", "horiz", type=str)
+        )
+
+    def _select_layout_radio(self, mode):
+        """Check the radio button corresponding to *mode* without emitting mode changes."""
+        btn = {
+            "horiz": getattr(self, "radio_diff_horiz", None),
+            "left": getattr(self, "radio_diff_left", None),
+            "vertical": getattr(self, "radio_diff_vert", None),
+        }.get(mode)
+        if btn is not None:
+            btn.setChecked(True)
+
+    def _restore_saved_layout_mode(self):
+        """Apply the persisted layout mode once the dialog widgets exist."""
+        saved_mode = self._saved_layout_mode()
+        self._select_layout_radio(saved_mode)
+        self.set_diff_layout_mode(saved_mode)
+
     def set_diff_layout_mode(self, mode):
-        """Toggle between 'horiz' (bottom diff pane) and 'vertical' (right diff pane)."""
-        was_vert = (self._diff_layout_mode == "vertical")
+        """Toggle between 'horiz' (bottom pane), 'left' and 'vertical' (right pane)."""
+        mode = self._normalize_layout_mode(mode)
+        was_side = self._is_side_layout(self._diff_layout_mode)
         self._diff_layout_mode = mode
         tool_settings().setValue("diff_dialog_layout", mode)
-        is_vert = (mode == "vertical")
+        is_side = self._is_side_layout(mode)
 
         if not hasattr(self, 'v_diff_container') or not hasattr(self, 'outer_splitter'):
             return
 
-        self.v_diff_container.setVisible(is_vert)
+        desired_idx = 0 if mode == "left" else 1
+        if self.outer_splitter.indexOf(self.v_diff_container) != desired_idx:
+            self.outer_splitter.insertWidget(desired_idx, self.v_diff_container)
+
+        self.v_diff_container.setVisible(is_side)
 
         if hasattr(self, 'filewise_diff_container') and hasattr(self, 'filewise_splitter'):
-            self.filewise_diff_container.setVisible(not is_vert)
-            if is_vert:
-                # Vertical mode: file list fills the full tab height (there is no bottom
+            self.filewise_diff_container.setVisible(not is_side)
+            if is_side:
+                # Side layout: file list fills the full tab height (there is no bottom
                 # diff pane), so it must always be expanded and the splitter locked.
                 self.filewise_file_list.setVisible(True)
                 self.filewise_file_list.setMinimumHeight(60)
@@ -282,8 +326,8 @@ class CommitDiffDialogBase(QDialog):
                     self.filewise_splitter.handle(1).setEnabled(False)
                 if hasattr(self, '_filewise_tab_idx'):
                     self.tab_widget.setTabText(self._filewise_tab_idx, "\u25BC Filewise Diff")
-            elif was_vert:
-                # Returning from vertical → restore the horiz expand/collapse state.
+            elif was_side:
+                # Returning from a side layout → restore the horiz expand/collapse state.
                 exp = getattr(self, '_filewise_horiz_expanded', True)
                 self.filewise_file_list.setVisible(exp)
                 self.filewise_file_list.setMinimumHeight(60 if exp else 0)
@@ -298,8 +342,8 @@ class CommitDiffDialogBase(QDialog):
             # the user-collapsed / user-expanded state is preserved across dialog opens.
 
         if hasattr(self, 'treewise_diff_container') and hasattr(self, 'treewise_splitter'):
-            self.treewise_diff_container.setVisible(not is_vert)
-            if is_vert:
+            self.treewise_diff_container.setVisible(not is_side)
+            if is_side:
                 self.treewise_tree.setVisible(True)
                 self.treewise_tree.setMinimumHeight(60)
                 self.treewise_splitter.setCollapsible(0, False)
@@ -308,7 +352,7 @@ class CommitDiffDialogBase(QDialog):
                     self.treewise_splitter.handle(1).setEnabled(False)
                 if hasattr(self, '_treewise_tab_idx'):
                     self.tab_widget.setTabText(self._treewise_tab_idx, "\u25BC Tree-wise Diff")
-            elif was_vert:
+            elif was_side:
                 exp = getattr(self, '_treewise_horiz_expanded', True)
                 self.treewise_tree.setVisible(exp)
                 self.treewise_tree.setMinimumHeight(60 if exp else 0)
@@ -321,19 +365,19 @@ class CommitDiffDialogBase(QDialog):
                     self.tab_widget.setTabText(self._treewise_tab_idx, f"{arrow} Tree-wise Diff")
 
         if hasattr(self, 'plain_tab_placeholder'):
-            self.plain_tab_placeholder.setVisible(is_vert)
-            self.side_diff_view.setVisible(not is_vert)
-            self.plain_diff_search.setVisible(not is_vert)
-            if not is_vert:
+            self.plain_tab_placeholder.setVisible(is_side)
+            self.side_diff_view.setVisible(not is_side)
+            self.plain_diff_search.setVisible(not is_side)
+            if not is_side:
                 lines = (self._full_diff_text or "").split('\n')
                 self._truncation_banner.setVisible(len(lines) > PLAIN_DIFF_LINE_CAP)
             else:
                 self._truncation_banner.setVisible(False)
 
-        if is_vert:
+        if is_side:
             if self.width() < 1150:
                 self.resize(max(self.width(), 1150), max(self.height(), 650))
-            self.outer_splitter.setSizes([450, 700])
+            self.outer_splitter.setSizes([700, 450] if mode == "left" else [450, 700])
             self._sync_v_diff()
         else:
             idx = self.tab_widget.currentIndex() if hasattr(self, 'tab_widget') else 0
@@ -343,7 +387,7 @@ class CommitDiffDialogBase(QDialog):
                 self._refresh_treewise_diff()
 
     def _sync_v_diff(self):
-        """Update right-pane diff view based on the current active tab."""
+        """Update the side-pane diff view based on the current active tab."""
         if not hasattr(self, 'v_diff_view') or not hasattr(self, 'tab_widget'):
             return
         idx = self.tab_widget.currentIndex()
@@ -525,7 +569,7 @@ class CommitDiffDialogBase(QDialog):
         self._truncation_banner, self._truncation_label, self._btn_show_full = self._create_truncation_banner()
         self.plain_tab_placeholder = QLabel(
             "<div style='text-align: center; color: #888; padding: 40px; font-size: 13px;'>"
-            "<b>Plain Diff</b> is displayed in the right pane.<br><br>"
+            "<b>Plain Diff</b> is displayed in the side pane.<br><br>"
             "Switch to <b>Filewise Diff</b> or <b>Tree-wise Diff</b> to browse changes by file."
             "</div>"
         )
@@ -612,7 +656,7 @@ class CommitDiffDialogBase(QDialog):
         self._truncation_banner.setVisible(is_trunc)
 
         if hasattr(self, 'v_diff_view'):
-            if getattr(self, '_diff_layout_mode', 'horiz') == 'vertical' and getattr(self, 'tab_widget', None) and self.tab_widget.currentIndex() == 0:
+            if self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')) and getattr(self, 'tab_widget', None) and self.tab_widget.currentIndex() == 0:
                 self.v_diff_view.setPlainText(trunc_text)
                 self._v_truncation_label.setText(msg)
                 self._v_truncation_banner.setVisible(is_trunc)
@@ -635,7 +679,7 @@ class CommitDiffDialogBase(QDialog):
 
     def _focus_active_search(self):
         """Focus the search bar corresponding to the active view/tab."""
-        if getattr(self, '_diff_layout_mode', 'horiz') == 'vertical' and hasattr(self, 'v_diff_search'):
+        if self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')) and hasattr(self, 'v_diff_search'):
             self.v_diff_search.show_and_focus()
             return
         if not hasattr(self, 'tab_widget'):
@@ -649,7 +693,7 @@ class CommitDiffDialogBase(QDialog):
 
     def _on_tab_changed(self, idx):
         """Refresh diff pane when switching tabs."""
-        if getattr(self, '_diff_layout_mode', 'horiz') == 'vertical':
+        if self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')):
             self._sync_v_diff()
         elif idx == 1:
             self._refresh_filewise_diff()
@@ -657,7 +701,7 @@ class CommitDiffDialogBase(QDialog):
             self._refresh_treewise_diff()
 
     def _on_tab_bar_clicked(self, idx):
-        if getattr(self, '_diff_layout_mode', 'horiz') == 'vertical':
+        if self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')):
             return
         if idx == self.tab_widget.currentIndex():
             if idx == getattr(self, '_filewise_tab_idx', -1):
@@ -699,7 +743,7 @@ class CommitDiffDialogBase(QDialog):
         if not filepath:
             if hasattr(self, 'filewise_diff_view'):
                 self.filewise_diff_view.clear()
-            if hasattr(self, 'v_diff_view') and getattr(self, '_diff_layout_mode', 'horiz') == 'vertical':
+            if hasattr(self, 'v_diff_view') and self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')):
                 self.v_diff_view.clear()
             return
         try:
@@ -707,7 +751,7 @@ class CommitDiffDialogBase(QDialog):
             self.filewise_diff_view.setPlainText(diff)
             self.filewise_diff_view.set_separator_color(self.colors.get("separator", "#444444"))
             self.filewise_diff_search._perform_search()
-            if hasattr(self, 'v_diff_view') and getattr(self, '_diff_layout_mode', 'horiz') == 'vertical':
+            if hasattr(self, 'v_diff_view') and self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')):
                 self.v_diff_view.setPlainText(diff)
                 self.v_diff_view.set_separator_color(self.colors.get("separator", "#444444"))
                 self.v_diff_search._perform_search()
@@ -732,7 +776,7 @@ class CommitDiffDialogBase(QDialog):
             self.treewise_diff_view.setPlainText(diff)
             self.treewise_diff_view.set_separator_color(self.colors.get("separator", "#444444"))
             self.treewise_diff_search._perform_search()
-            if hasattr(self, 'v_diff_view') and getattr(self, '_diff_layout_mode', 'horiz') == 'vertical':
+            if hasattr(self, 'v_diff_view') and self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz')):
                 self.v_diff_view.setPlainText(diff)
                 self.v_diff_view.set_separator_color(self.colors.get("separator", "#444444"))
                 self.v_diff_search._perform_search()
@@ -876,7 +920,7 @@ class CommitDiffDialogBase(QDialog):
         files = self._checked_filewise_files()
         self._refresh_diff_view(files, self.filewise_diff_view, self.filewise_diff_search)
         if (
-            getattr(self, '_diff_layout_mode', 'horiz') == 'vertical'
+            self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz'))
             and getattr(self, 'tab_widget', None)
             and self.tab_widget.currentIndex() == getattr(self, '_filewise_tab_idx', 1)
         ):
@@ -887,7 +931,7 @@ class CommitDiffDialogBase(QDialog):
         files = self._checked_treewise_files()
         self._refresh_diff_view(files, self.treewise_diff_view, self.treewise_diff_search)
         if (
-            getattr(self, '_diff_layout_mode', 'horiz') == 'vertical'
+            self._is_side_layout(getattr(self, '_diff_layout_mode', 'horiz'))
             and getattr(self, 'tab_widget', None)
             and self.tab_widget.currentIndex() == getattr(self, '_treewise_tab_idx', 2)
         ):
@@ -1171,12 +1215,7 @@ class BranchDiffDialog(CommitDiffDialogBase):
         dialog_layout = QVBoxLayout(self)
         dialog_layout.addWidget(self.outer_splitter)
 
-        saved_mode = "horiz" if os.environ.get("PYTEST_CURRENT_TEST") else tool_settings().value("diff_dialog_layout", "horiz", type=str)
-        if saved_mode == "vertical":
-            self.radio_diff_vert.setChecked(True)
-        else:
-            self.radio_diff_horiz.setChecked(True)
-        self.set_diff_layout_mode(saved_mode)
+        self._restore_saved_layout_mode()
 
     def _get_file_diff(self, filepath):
         """Get the range diff for *filepath*, preserving rename metadata."""
@@ -1306,12 +1345,7 @@ class SingleCommitViewDialog(CommitDiffDialogBase):
         dialog_layout = QVBoxLayout(self)
         dialog_layout.addWidget(self.outer_splitter)
 
-        saved_mode = "horiz" if os.environ.get("PYTEST_CURRENT_TEST") else tool_settings().value("diff_dialog_layout", "horiz", type=str)
-        if saved_mode == "vertical":
-            self.radio_diff_vert.setChecked(True)
-        else:
-            self.radio_diff_horiz.setChecked(True)
-        self.set_diff_layout_mode(saved_mode)
+        self._restore_saved_layout_mode()
 
     def _on_commit_header_toggled(self, expanded):
         splitter = self.main_splitter
