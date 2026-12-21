@@ -134,5 +134,30 @@ class TestPreForkValidation(unittest.TestCase):
         )
 
 
+class TestCliWithoutPySide6(unittest.TestCase):
+    """--version and --update must work even when PySide6 is not installed."""
+
+    def test_version_and_update_do_not_require_pyside6(self):
+        import subprocess
+        # Block PySide6 import via sys.modules['PySide6'] = None in a fresh interpreter
+        for flag, stub in (
+            ("--version", ""),
+            ("--update", "import lib.git_helpers; lib.git_helpers.perform_self_update = lambda d, report=None: (True, 'up-to-date'); "),
+        ):
+            code = (
+                "import sys; sys.modules['PySide6'] = None; "
+                f"sys.argv = ['git_interactive_rebase.py', '{flag}']; "
+                f"{stub}"
+                "import git_interactive_rebase; git_interactive_rebase.main()"
+            )
+            res = subprocess.run(
+                [sys.executable, "-c", code],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(res.returncode, 0, f"{flag} failed without PySide6: {res.stderr}")
+
+
 if __name__ == "__main__":
     unittest.main()

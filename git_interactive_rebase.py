@@ -11,62 +11,128 @@ import faulthandler
 # Copyright (c) 2026 shyjun
 # This project is licensed under the MIT License - see the LICENSE file for details.
 import json
+import os
+import shutil
 import subprocess
 import sys
-import os
 import time
 from datetime import datetime
-from lib.app_window.helpers import _log, set_quiet, set_verbose
-from lib.crash_report import install_excepthook
-from lib.settings_store import migrate_legacy_settings, tool_settings
-from lib.unclean_exit import install_unclean_exit_detection
-from lib.win_spawn import install as install_quiet_spawn
 
-from PySide6.QtWidgets import (
-    QApplication,
-    QMessageBox,
-)
-from PySide6.QtGui import QIcon
-from PySide6.QtCore import (
-    Qt,
-    QTimer,
-)
-
-from lib.utils import get_assets_path
 from lib.git_helpers import (
-    get_recent_history_start,
-    get_branch_base_info,
-    stash_changes,
-    get_unstaged_files,
+    STASH_NOTHING_STASHED,
     classify_tracked_changes,
     commit_file,
+    discard_changes,
+    get_branch_base_info,
+    get_full_commit_message,
+    get_full_head_sha,
+    get_head_sha,
+    get_merge_base,
+    get_recent_history_start,
+    get_stash_status,
+    get_unstaged_files,
+    normalize_branch_ref,
+    perform_self_update,
+    stash_changes,
     stash_pop,
     stash_pop_can_apply,
-    get_full_head_sha,
-    get_full_commit_message,
-    get_head_sha,
-    discard_changes,
-    get_stash_status,
-    STASH_NOTHING_STASHED,
-    normalize_branch_ref,
-    get_merge_base,
-    perform_self_update,
     validate_repo,
 )
 from lib.startup import default_location, repo_error_dialog
-from lib.repo_picker import is_pickable, recover_repository
-from lib.app_window import (
-    GitInteractiveRebaseApp,
-    get_theme_stylesheet,
-)
-from lib.dialogs import (
-    UnstagedChangesDialog,
-    ProgressDialog,
-    StashNoticeDialog,
-)
-from lib.app_window.workers import BulkCommitWorker, AmendWorker
+from lib.utils import get_assets_path
+from lib.win_spawn import install as install_quiet_spawn
 
-import shutil
+# GUI / PySide6 symbols are loaded lazily in _load_gui_imports() so CLI-only
+# paths (--update, --version, --help) work even when PySide6 is not installed
+# in the active Python environment.
+QApplication = None
+QMessageBox = None
+QIcon = None
+Qt = None
+QTimer = None
+GitInteractiveRebaseApp = None
+get_theme_stylesheet = None
+UnstagedChangesDialog = None
+ProgressDialog = None
+StashNoticeDialog = None
+BulkCommitWorker = None
+AmendWorker = None
+is_pickable = None
+recover_repository = None
+install_excepthook = None
+migrate_legacy_settings = None
+tool_settings = None
+install_unclean_exit_detection = None
+_cli_quiet = False
+
+
+def _log(msg):
+    if not _cli_quiet:
+        print(msg)
+
+
+def _load_gui_imports():
+    """Import PySide6 and GUI modules only when launching the GUI."""
+    global _log, install_excepthook, migrate_legacy_settings, tool_settings
+    global install_unclean_exit_detection
+    global QApplication, QMessageBox, QIcon, Qt, QTimer
+    global is_pickable, recover_repository, GitInteractiveRebaseApp, get_theme_stylesheet
+    global UnstagedChangesDialog, ProgressDialog, StashNoticeDialog
+    global BulkCommitWorker, AmendWorker
+
+    from lib.app_window.helpers import _log as gui_log
+    from lib.crash_report import install_excepthook as _install_excepthook
+    from lib.settings_store import (
+        migrate_legacy_settings as _migrate_legacy_settings,
+        tool_settings as _tool_settings,
+    )
+    from lib.unclean_exit import install_unclean_exit_detection as _install_unclean
+    from PySide6.QtWidgets import (
+        QApplication as _QApplication,
+        QMessageBox as _QMessageBox,
+    )
+    from PySide6.QtGui import QIcon as _QIcon
+    from PySide6.QtCore import (
+        Qt as _Qt,
+        QTimer as _QTimer,
+    )
+    from lib.repo_picker import (
+        is_pickable as _is_pickable,
+        recover_repository as _recover_repository,
+    )
+    from lib.app_window import (
+        GitInteractiveRebaseApp as _GitInteractiveRebaseApp,
+        get_theme_stylesheet as _get_theme_stylesheet,
+    )
+    from lib.dialogs import (
+        UnstagedChangesDialog as _UnstagedChangesDialog,
+        ProgressDialog as _ProgressDialog,
+        StashNoticeDialog as _StashNoticeDialog,
+    )
+    from lib.app_window.workers import (
+        BulkCommitWorker as _BulkCommitWorker,
+        AmendWorker as _AmendWorker,
+    )
+
+    _log = gui_log
+    install_excepthook = _install_excepthook
+    migrate_legacy_settings = _migrate_legacy_settings
+    tool_settings = _tool_settings
+    install_unclean_exit_detection = _install_unclean
+    QApplication = _QApplication
+    QMessageBox = _QMessageBox
+    QIcon = _QIcon
+    Qt = _Qt
+    QTimer = _QTimer
+    is_pickable = _is_pickable
+    recover_repository = _recover_repository
+    GitInteractiveRebaseApp = _GitInteractiveRebaseApp
+    get_theme_stylesheet = _get_theme_stylesheet
+    UnstagedChangesDialog = _UnstagedChangesDialog
+    ProgressDialog = _ProgressDialog
+    StashNoticeDialog = _StashNoticeDialog
+    BulkCommitWorker = _BulkCommitWorker
+    AmendWorker = _AmendWorker
 
 
 def _report_repo_error(kind, message, allow_gui=True):
@@ -101,9 +167,7 @@ def _background_child_argv(argv, repo_path=None):
 
 
 def main():
-    # Last-resort safety net: unexpected/unhandled exceptions show a crash
-    # dialog with the traceback. Expected errors keep their try/except.
-    install_excepthook()
+    global _cli_quiet
 
     # Print a native traceback if a native fault ever occurs (silent otherwise).
     faulthandler.enable()
@@ -128,10 +192,8 @@ def main():
     parser.add_argument("positional", nargs="*", help="Branch, file, tag, or commit ref (auto-detected)")
     args = parser.parse_args()
 
-    if args.verbose:
-        set_verbose(True)
     if args.quiet:
-        set_quiet(True)
+        _cli_quiet = True
 
     if args.version:
         # BUG-1 / BUG-12 fix: anchor to lib package, not the console-script wrapper.
@@ -166,6 +228,14 @@ def main():
         ok, message = perform_self_update(tool_dir, report=_log)
         print(message)
         sys.exit(0 if ok else 1)
+
+    _load_gui_imports()
+    from lib.app_window.helpers import set_quiet, set_verbose
+    if args.verbose:
+        set_verbose(True)
+    if args.quiet:
+        set_quiet(True)
+    install_excepthook()
 
     repo_path = os.path.abspath(os.path.expanduser(args.location))
 
