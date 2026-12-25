@@ -147,13 +147,25 @@ new_msg = {repr(new_msg)}
 with open(fp_path, 'r') as f:
     filepaths = [line.strip() for line in f if line.strip()]
 
-# 1. Soft-reset to unstage the commit
-subprocess.check_call(['git', 'reset', '--soft', 'HEAD~1'])
-# 2. Un-stage all target files from the index
-for fp in filepaths:
-    subprocess.check_call(['git', 'reset', 'HEAD', '--', fp])
-# 3. Re-commit the remaining files with the original commit message
-subprocess.check_call(['git', 'commit', '-C', sha])
+is_root = subprocess.run(
+    ['git', 'rev-parse', '--verify', '--quiet', 'HEAD^'],
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+).returncode != 0
+
+if is_root:
+    # Root commit has no parent to reset to: unstage target files while keeping
+    # worktree files intact, then amend the root commit in place.
+    for fp in filepaths:
+        subprocess.check_call(['git', 'rm', '--cached', '--ignore-unmatch', '--', fp])
+    subprocess.check_call(['git', 'commit', '--amend', '--allow-empty', '-C', sha])
+else:
+    # 1. Soft-reset to unstage the commit
+    subprocess.check_call(['git', 'reset', '--soft', 'HEAD~1'])
+    # 2. Un-stage all target files from the index
+    for fp in filepaths:
+        subprocess.check_call(['git', 'reset', 'HEAD', '--', fp])
+    # 3. Re-commit the remaining files with the original commit message
+    subprocess.check_call(['git', 'commit', '-C', sha])
 # 4. Stage all target files
 for fp in filepaths:
     subprocess.check_call(['git', 'add', '--all', '--', fp])
@@ -361,13 +373,24 @@ import sys
 sha = {repr(sha)}
 filepaths = {filepaths_repr}
 
-# 1. Soft-reset to unstage the commit
-subprocess.check_call(['git', 'reset', '--soft', 'HEAD~1'])
-# 2. Un-stage the target files from the index so they won't be committed
-for fp in filepaths:
-    subprocess.check_call(['git', 'reset', 'HEAD', '--', fp])
-# 3. Commit the remaining files with the original commit message
-subprocess.check_call(['git', 'commit', '-C', sha])
+is_root = subprocess.run(
+    ['git', 'rev-parse', '--verify', '--quiet', 'HEAD^'],
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+).returncode != 0
+
+if is_root:
+    # Root commit has no parent to reset to: unstage target files and amend root in place.
+    for fp in filepaths:
+        subprocess.check_call(['git', 'rm', '--cached', '--ignore-unmatch', '--', fp])
+    subprocess.check_call(['git', 'commit', '--amend', '--allow-empty', '-C', sha])
+else:
+    # 1. Soft-reset to unstage the commit
+    subprocess.check_call(['git', 'reset', '--soft', 'HEAD~1'])
+    # 2. Un-stage the target files from the index so they won't be committed
+    for fp in filepaths:
+        subprocess.check_call(['git', 'reset', 'HEAD', '--', fp])
+    # 3. Commit the remaining files with the original commit message
+    subprocess.check_call(['git', 'commit', '-C', sha])
 # 4. Discard the unstaged changes to drop them
 subprocess.check_call(['git', 'reset', '--hard', 'HEAD'])
 # 5. Clean untracked files (in case the dropped change was a new file)

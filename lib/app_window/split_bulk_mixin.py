@@ -125,8 +125,16 @@ if current_hunk:
 if not hunks:
     sys.exit(0)
 
-# 3. Reset the working tree & index to parent commit state
-subprocess.check_call(['git', 'reset', '--hard', 'HEAD~1'])
+is_root = subprocess.run(
+    ['git', 'rev-parse', '--verify', '--quiet', 'HEAD^'],
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+).returncode != 0
+
+# 3. Reset the working tree & index to parent commit state (or empty state for target file on root)
+if is_root:
+    subprocess.check_call(['git', 'rm', '-f', '--ignore-unmatch', '--', filepath])
+else:
+    subprocess.check_call(['git', 'reset', '--hard', 'HEAD~1'])
 
 # 4. Apply each hunk as a separate patch and commit
 for i, hunk in enumerate(hunks):
@@ -147,7 +155,10 @@ for i, hunk in enumerate(hunks):
             mf.write(new_msg)
             mf_path = mf.name
         try:
-            subprocess.check_call(['git', 'commit', '-F', mf_path])
+            cmd = ['git', 'commit', '-F', mf_path]
+            if is_root and i == 0:
+                cmd.insert(2, '--amend')
+            subprocess.check_call(cmd)
         finally:
             if os.path.exists(mf_path):
                 os.unlink(mf_path)
@@ -178,9 +189,11 @@ for i, hunk in enumerate(hunks):
                 f.write("for line in lines:\n")
                 f.write("    output.append(line)\n")
                 f.write("    stripped = line.strip()\n")
-                f.write("    if not stripped.startswith('#') and len(stripped.split()) >= 2 and stripped.split()[1].startswith(target_sha):\n")
-                f.write("        # Add our exec script AFTER the pick line\n")
-                f.write("        output.append(single_exec + '\\n')\n")
+                f.write("    if not stripped.startswith('#') and len(stripped.split()) >= 2:\n")
+                f.write("        todo_sha = stripped.split()[1]\n")
+                f.write("        if todo_sha.startswith(target_sha) or target_sha.startswith(todo_sha):\n")
+                f.write("            # Add our exec script AFTER the pick line\n")
+                f.write("            output.append(single_exec + '\\n')\n")
                 f.write("with open(todo_path, 'w') as tf:\n")
                 f.write("    tf.writelines(output)\n")
                 editor_script = f.name
@@ -310,17 +323,28 @@ files = {repr(files)}
 short_sha = {repr(short_sha)}
 original_msg = {repr(original_msg)}
 
+is_root = subprocess.run(
+    ['git', 'rev-parse', '--verify', '--quiet', 'HEAD^'],
+    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+).returncode != 0
+
 # This script is executed *after* the 'pick' line, so HEAD is already at target_sha.
-# We need to reset to its parent to re-apply changes.
-subprocess.check_call(['git', 'reset', '--hard', 'HEAD~1'])
+# We need to reset to its parent (or clear tracked files on root) to re-apply changes.
+if is_root:
+    subprocess.check_call(['git', 'rm', '-rf', '--ignore-unmatch', '--', '.'])
+else:
+    subprocess.check_call(['git', 'reset', '--hard', 'HEAD~1'])
 
 for i, filename in enumerate(files):
     # checkout file from original commit to stage it
     subprocess.check_call(['git', 'checkout', sha, '--', filename])
 
     if i == 0:
-        # First file gets original commit message
-        subprocess.check_call(['git', 'commit', '-C', sha])
+        # First file gets original commit message (amends root in place when root)
+        cmd = ['git', 'commit', '-C', sha]
+        if is_root:
+            cmd.insert(2, '--amend')
+        subprocess.check_call(cmd)
     else:
         # Others get "filename changes separated out from short_sha" + original_msg
         msg = f"{{filename}} changes separated out from {{short_sha}}\\n\\n{{original_msg}}"
@@ -359,9 +383,11 @@ for i, filename in enumerate(files):
                 f.write("for line in lines:\n")
                 f.write("    output.append(line)\n")
                 f.write("    stripped = line.strip()\n")
-                f.write("    if not stripped.startswith('#') and len(stripped.split()) >= 2 and stripped.split()[1].startswith(target_sha):\n")
-                f.write("        # Add our exec line AFTER the pick line\n")
-                f.write("        output.append(single_exec + '\\n')\n")
+                f.write("    if not stripped.startswith('#') and len(stripped.split()) >= 2:\n")
+                f.write("        todo_sha = stripped.split()[1]\n")
+                f.write("        if todo_sha.startswith(target_sha) or target_sha.startswith(todo_sha):\n")
+                f.write("            # Add our exec line AFTER the pick line\n")
+                f.write("            output.append(single_exec + '\\n')\n")
                 f.write("with open(todo_path, 'w') as tf:\n")
                 f.write("    tf.writelines(output)\n")
                 editor_script = f.name
