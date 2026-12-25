@@ -189,7 +189,7 @@ The main window displays your commit history in an interactive list with action 
 
 **Description:** The main window shows the commit list with SHA, message, and branch indicators. The details panel displays commit metadata (SHA, author, date, changed files). A **diff pane** is docked on the right side (marked in the screenshot above) — click any commit to view its diff there (added lines in green, removed lines in red, with line numbers), in either **Plain Diff** or **File-wise Diff** mode (see [10](#10-diff-viewer) and [11](#11-diff-pane)). The top toolbar includes search (with **`<` / `>`** buttons to jump to the previous / next matching commit), the **Search Options** dropdown (Match Case / Whole Word / Display Only Matching), theme toggle, zoom controls, a **Git Diff** button (main window only — opens the unstaged-changes diff viewer with Plain / File-wise / Tree-wise tabs; shows *"No unstaged changes"* when there is nothing to view), a **Git Status** button (main window only — runs `git status` and shows the output in a dialog with a Copy to Clipboard button), a **Repo** menu (View PR Diff, View a Commit, Cherry-pick 1 Commit, Browse Branch, Browse File Log, Browse Log of a Commit, Browse Reflog, Browse Stashes, Find Merge-base), and reset options.
 
-The status bar holds a **Configure** button whose **Show/Hide** menu lets you toggle which markers/columns and controls are visible — each choice is remembered across sessions:
+The status bar always shows the running tool's version (`Version: <short-sha>`). It also holds a **Configure** button whose **Show/Hide** menu lets you toggle which markers/columns and controls are visible — each choice is remembered across sessions:
 
 - **Show Origin** → origin markers
 - **Show Rebase** → rebase markers
@@ -1139,7 +1139,15 @@ For a cloned installation, the update refuses to run if the local clone has unco
 
 #### Startup update check
 
-By default the tool automatically checks for updates in the background when it starts. If an update is available, an **Update(\<sha\>) available** label appears in the status bar next to the **Configure** button. Uncheck **Configure → Check for updates at startup** to disable this.
+The status bar always shows the running tool's version (`Version: <short-sha>`). By default the tool automatically checks for updates in the background when it starts:
+
+- **Checking for updates…** appears while the check runs.
+- **Up to date** appears if the running version is current, then auto-hides after 5 seconds so only the version remains.
+- **Update available: \<remote-sha\>** appears in orange if a newer version exists and stays visible.
+- **Update check failed** appears if GitHub cannot be reached and stays visible (hover for details).
+- **Restart required** appears after an in-app update succeeds.
+
+Uncheck **Configure → Check for updates at startup** to disable the automatic check. Manual checks via **Configure → Check for updates** update the same indicator.
 
 When running from a cloned repository, press **Ctrl+F9** after updating to restart with the latest code.
 

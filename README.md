@@ -313,9 +313,15 @@ This project is actively under development, with new features and improvements a
 
 #### Automatic startup check
 
-By default, the tool checks for updates in the background when it starts. If an update is available, an **Update(\<sha\>) available** label appears in the status bar next to the **Configure** button. Click it or go to **Configure → Check for updates** to apply.
+The status bar always shows the running tool's version, for example **Version: c45afba**. By default, the tool checks for updates in the background when it starts, and the status indicator reflects each state:
 
-To disable this, uncheck **Configure → Check for updates at startup**. The preference is remembered across sessions.
+- **Checking for updates…** — the startup check is in progress.
+- **Up to date** — the running version matches the latest remote commit. This confirmation stays visible for 5 seconds, then hides so only the version remains.
+- **Update available: \<remote-sha\>** — a newer version exists (orange, persistent). Use **Configure → Check for updates** to apply it.
+- **Update check failed** — the remote could not be reached (persistent; hover for details).
+- **Restart required** — an in-app update completed successfully; restart to use the new version.
+
+Running **Configure → Check for updates** manually updates the same indicator. To disable the automatic startup check, uncheck **Configure → Check for updates at startup**. The preference is remembered across sessions.
 
 #### Quick restart shortcut
 
@@ -345,7 +351,7 @@ pip install git+https://github.com/shyjun/git-interactive-rebase-gui-tool.git
 git pull
 ```
 
-You can also press **Check Updates** in the app to compare the running version against the remote.
+You can also use **Configure → Check for updates** in the app to compare the running version against the remote.
 
 ---
 
