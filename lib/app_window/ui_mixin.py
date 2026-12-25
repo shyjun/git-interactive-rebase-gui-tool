@@ -74,6 +74,8 @@ from lib.git_helpers import (
 class UIMixin:
     """setup_ui and related UI methods for GitInteractiveRebaseApp."""
 
+    _UPDATE_STATUS_AUTO_HIDE_MS = 5000
+
     def setup_ui(self):
         central_widget = QWidget()
         self.setCentralWidget(central_widget)
@@ -834,10 +836,18 @@ class UIMixin:
 
         status_layout.addStretch()
 
+        self.version_label = QLabel(self._current_version_text())
+        self.version_label.setToolTip("Current tool version.")
+        status_layout.addWidget(self.version_label)
+
         self.update_label = QLabel("")
-        self.update_label.setStyleSheet("color: orange; font-weight: bold;")
         self.update_label.setVisible(False)
         status_layout.addWidget(self.update_label)
+
+        self._update_status_timer = QTimer(self)
+        self._update_status_timer.setSingleShot(True)
+        self._update_status_timer.setInterval(self._UPDATE_STATUS_AUTO_HIDE_MS)
+        self._update_status_timer.timeout.connect(self._clear_update_status)
 
         sep3 = QLabel("|")
         sep3.setStyleSheet("color: gray;")
@@ -935,6 +945,71 @@ class UIMixin:
             self.showing_commits_label, self.sep_merge, self.merge_commits_label,
             MATCH_ROLE, _diff_search_matches, get_commit_files_with_status,
             get_commit_diff, self.settings, self._sk)
+
+    def _current_version_text(self):
+        head = getattr(self, "start_time_tool_head", None)
+        version = str(head)[:8] if head else "unknown"
+        return f"Version: {version}"
+
+    def _clear_update_status(self):
+        self._set_update_status("idle")
+
+    def _set_update_status(self, state, remote_sha=None):
+        """Update the status-bar update indicator.
+
+        States: idle, checking, available, up_to_date, failed, restart_required.
+        """
+        timer = getattr(self, "_update_status_timer", None)
+        if timer is not None:
+            timer.stop()
+        label = getattr(self, "update_label", None)
+        if label is None:
+            return
+
+        if state == "idle":
+            label.clear()
+            label.setVisible(False)
+            label.setToolTip("")
+            return
+
+        if state == "checking":
+            text = "Checking for updates\u2026"
+            style = "color: gray;"
+            tooltip = "Checking GitHub for a newer version."
+            auto_hide = False
+        elif state == "available":
+            short_sha = (remote_sha or "")[:8]
+            text = f"Update available: {short_sha}" if short_sha else "Update available"
+            style = "color: orange; font-weight: bold;"
+            tooltip = "Go to Configure > Check for updates"
+            auto_hide = False
+        elif state == "up_to_date":
+            text = "Up to date"
+            style = "color: #2e9e4f; font-weight: bold;"
+            tooltip = "This is the latest version."
+            auto_hide = True
+        elif state == "failed":
+            text = "Update check failed"
+            style = "color: #d9534f;"
+            tooltip = "Could not reach GitHub. Use Configure > Check for updates to retry."
+            auto_hide = False
+        elif state == "restart_required":
+            text = "Restart required"
+            style = "color: orange; font-weight: bold;"
+            tooltip = "Restart the tool to apply the update."
+            auto_hide = False
+        else:
+            label.clear()
+            label.setVisible(False)
+            label.setToolTip("")
+            return
+
+        label.setText(f"  \u2022  {text}")
+        label.setStyleSheet(style)
+        label.setToolTip(tooltip)
+        label.setVisible(True)
+        if auto_hide and timer is not None:
+            timer.start()
 
     def _on_follow_toggled(self, checked):
         if hasattr(self, 'load_history'):

@@ -158,6 +158,21 @@ class MenusMixin:
         settings.setValue("startup/auto_check_updates", checked)
         _log(f"[startup_check] auto-check updates {'enabled' if checked else 'disabled'}")
 
+    def _handle_startup_update_result(self, remote_sha):
+        if not remote_sha:
+            _log("[startup_check] network error or no response, skipping", flush=True)
+            self._set_update_status("failed")
+            return
+        local_head = self.start_time_tool_full_head
+        if local_head and remote_sha and (remote_sha == local_head or remote_sha.startswith(local_head) or local_head.startswith(remote_sha)):
+            _log(f"[startup_check] already latest ({remote_sha[:8]})", flush=True)
+            self._set_update_status("up_to_date")
+        else:
+            local_display = self.start_time_tool_head[:8] if self.start_time_tool_head else "pip"
+            msg = f"Update available: {remote_sha[:8]} (current: {local_display})"
+            _log(f"[startup_check] {msg}", flush=True)
+            self._set_update_status("available", remote_sha)
+
     def _check_updates_on_startup(self):
         """Background check for updates on startup. Called from init if enabled."""
         if self.browse_mode:
@@ -168,6 +183,8 @@ class MenusMixin:
             Signal,
         )
         from lib.git_helpers import GIT_REPO_URL
+
+        self._set_update_status("checking")
 
         class _UpdateCheckWorker(QThread):
             check_finished = Signal(str)  # remote sha or empty on failure
@@ -188,26 +205,10 @@ class MenusMixin:
                 except Exception:
                     self.check_finished.emit("")
 
-        local_head = self.start_time_tool_full_head
-
-        def _on_finished(remote_sha):
-            if not remote_sha:
-                _log("[startup_check] network error or no response, skipping", flush=True)
-                return
-            if local_head and remote_sha and (remote_sha == local_head or remote_sha.startswith(local_head) or local_head.startswith(remote_sha)):
-                _log(f"[startup_check] already latest ({remote_sha[:8]})", flush=True)
-            else:
-                local_display = self.start_time_tool_head[:8] if self.start_time_tool_head else "pip"
-                msg = f"Update available: {remote_sha[:8]} (current: {local_display})"
-                _log(f"[startup_check] {msg}", flush=True)
-                self.update_label.setText(f"Update({remote_sha[:8]}) available")
-                self.update_label.setToolTip("Go to Configure > Check for updates")
-                self.update_label.setVisible(True)
-
         local_display = self.start_time_tool_head[:8] if self.start_time_tool_head else "pip"
         _log(f"[startup_check] checking remote (local={local_display})...", flush=True)
         self._startup_check_worker = _UpdateCheckWorker()
-        self._startup_check_worker.check_finished.connect(_on_finished)
+        self._startup_check_worker.check_finished.connect(self._handle_startup_update_result)
         # Connect native QThread finished signal (emitted AFTER run() exits) to deleteLater
         self._startup_check_worker.finished.connect(self._startup_check_worker.deleteLater)
         _log("[thread] startup check worker.start()", flush=True)

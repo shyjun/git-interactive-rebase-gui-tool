@@ -68,6 +68,7 @@ class UpdateMixin:
         # 3. If no version info found, show manual update help
         if not local_sha or local_sha.strip().lower() in ("unknown", ""):
             self._update_in_flight = False
+            self._set_update_status("failed")
             msg = (
                 "<b>Version Check Unavailable</b><br><br>"
                 "Could not determine your current version (missing .git folder and app_version.json).<br><br>"
@@ -83,6 +84,7 @@ class UpdateMixin:
             return
 
         # 4. Proceed with Remote check
+        self._set_update_status("checking")
         self.progress_dialog = ProgressDialog("Checking for Updates", "Connecting to GitHub...", self)
 
         # BUG-9 fix: use tool_dir (a valid directory) as cwd, not self.repo_path
@@ -96,14 +98,17 @@ class UpdateMixin:
                 self.progress_dialog.close()
 
             if not success or not stdout.strip():
+                self._set_update_status("failed")
                 QMessageBox.warning(self, "Check Failed", "Could not check for updates. Please check your internet connection.")
                 return
 
             remote_sha = stdout.split()[0]
 
             if local_sha and remote_sha and (remote_sha == local_sha or remote_sha.startswith(local_sha) or local_sha.startswith(remote_sha)):
+                self._set_update_status("up_to_date")
                 QMessageBox.information(self, "No Updates", f"You are already using the latest version. ({local_sha[:8]})")
             else:
+                self._set_update_status("available", remote_sha)
                 cmd = build_update_command(tool_dir, is_pip=not is_git_install)
                 msg = (
                     "<b>Update Available!</b><br><br>"
@@ -148,6 +153,7 @@ class UpdateMixin:
                 self.update_progress_dialog.close()
 
             if ok:
+                self._set_update_status("restart_required")
                 QMessageBox.information(
                     self, "Update Successful",
                     f"{message}\n\nPlease restart the tool to apply the update."
