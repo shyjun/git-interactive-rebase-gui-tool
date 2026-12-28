@@ -77,7 +77,7 @@ A Python-based Git Interactive Rebase GUI tool to visually manage commit history
 * **View PR Diff**: Open a read-only **PR Preview** showing the combined branch diff vs its merge-base.
 * **Browse Branch**: Open a separate read-only window for *any* other branch's history (with dimmed "viewer" styling so you always know it is read-only), then cherry-pick from it.
 * **Checkout Branch**: Switch to another local branch, or create a local tracking branch from an `origin/*` branch, via Repo menu → **Checkout Branch**. Requires a clean working tree; undo/redo, failsafe, and best-commit reset targets are re-based to the newly checked-out branch so they can never reset it to a commit from the previous branch.
-* **Branch housekeeping**: Create a local branch at any commit via commit context menu → **Create Branch Here…** (at the bottom after the clipboard actions) without switching to it. Repo menu → **Branches…** opens a lightweight window listing local branches with their tip SHA and subject. From there you can **Switch to** a branch (using the normal checkout safety checks), **Browse branch** in a read-only history window, rename, or delete local branches. The current branch cannot be deleted, and deleting an unmerged branch requires an explicit force confirmation. Rename, delete, and switch are disabled in read-only/viewer mode and while a rebase is in progress; browsing remains available.
+* **Branch housekeeping**: Create a local branch at any commit via commit context menu → **Create Branch Here…** (at the bottom after the clipboard actions) without switching to it. Repo menu → **Branches…** opens a lightweight window listing local branches with their tip SHA and subject. From there you can **Switch to** a branch (using the normal checkout safety checks), **Browse branch** in a read-only history window, rename, or delete local branches. The current branch cannot be deleted, and deleting an unmerged branch requires an explicit force confirmation. Rename, delete, and switch are disabled in read-only/viewer mode and while a rebase is in progress; browsing remains available. See [Branches Window](docs/screenshots.md#61-branches-window).
 * **Browse File Log**: Open a separate read-only window showing the history of a single file, via **Browse File Log…** in the Repo menu or **Browse file log** in the file-wise view's right-click menu. History follows renames (`git log --follow`), and the diff pane is scoped to that file.
 * **Browse Log of a Commit**: Open a read-only history window for any commit (SHA or ref), prompted via **Browse Log of a Commit…** in the Repo menu with the number of commits to show.
 * **Browse Reflog**: Open a read-only window of the repository's HEAD reflog, with **Copy SHA** and **Show log** actions and double-click to open a commit's history.
@@ -124,7 +124,7 @@ Screenshots: [docs/screenshots.md §22 Origin Options](docs/screenshots.md#22-or
 * **Adaptive Themes**: Toggle between a refined **Dark Theme** (VS Code-inspired charcoal palette) and a clean **Light Theme**.
 * **Global consistency**: Every button, scrollbar, and dialog follows the chosen theme.
 * **Persistent settings**: Theme, font family, font size, and UI preferences are saved across sessions.
-* **Preferences window**: **Configure → Preferences…** collects appearance, commit sign-off defaults, external diff tools, update checks, per-repository overrides, and reset controls. Edits are staged in the dialog: **Cancel** leaves all settings unchanged, **Apply** saves without closing, and **OK** saves and closes. Repository-specific overrides resolve as repository override → global setting → built-in default.
+* **Preferences window**: **Configure → Preferences…** collects six categories — **Appearance** (Theme, Font, Visibility, Reset Column Widths), **Commit** (sign-off default), **External Tools**, **Updates**, **Repository** (per-repository sign-off override), and **Advanced** (Reset Preferences) — in one dialog. Edits are staged in the dialog: **Cancel** leaves all settings unchanged, **Apply** saves without closing, and **OK** saves and closes. Repository-specific overrides resolve as repository override → global setting → built-in default. **Reset Preferences** clears all preferences, including repository-specific overrides, and restarts the app. See [Preferences Window](docs/screenshots.md#60-preferences-window).
 * **Per-window font zoom**: Adjust the code font-size with the **+/- (zoom)** buttons in the status bar.
 * **Visual feedback**: Instant "Copied" notifications for clipboard actions (SHA, message, or both).
 * **Resizable dialogs**: Long result/confirmation dialogs can be resized to read all the details.
@@ -144,8 +144,10 @@ Screenshots: [docs/screenshots.md §22 Origin Options](docs/screenshots.md#22-or
 | `Ctrl+F` | Focus the diff search bar (available in every diff view) |
 | `Ctrl+Q` | Exit application |
 | `Ctrl+Z` | Undo last operation (disabled while editing text) |
+| `Ctrl+Y` | Redo last undone operation |
 | `F5` | Refresh commit history |
 | `Shift+F5` | Rescan repository (refreshes history first, then checks for unstaged changes) |
+| `Ctrl+F9` | Restart with latest code (cloned repos only, when an update is detected) |
 
 ## 🖱️ Right-Click (Context) Menu
 
@@ -221,7 +223,7 @@ feature work + debug code, code + documentation, or unrelated edits inside the s
 * **GUI Framework**: PySide6 (Qt)
 * **Styling**: Global QSS with dynamic color mapping.
 * **Git Integration**: Direct subprocess communication with the Git CLI.
-* **Persistence**: `QSettings` for storing theme, font size, and UI preferences across sessions.
+* **Persistence**: `QSettings` for storing theme, font, UI visibility, sign-off defaults, external tool choice, update checks, and per-repository overrides across sessions.
 
 ---
 
@@ -329,7 +331,7 @@ Running **Configure → Check for updates** manually updates the same indicator.
 
 #### Quick restart shortcut
 
-When running from a cloned repository, press **Ctrl+Shift+F5** after updating to restart the tool with the latest code — no manual restart needed.
+When running from a cloned repository, press **Ctrl+F9** after updating to restart the tool with the latest code — no manual restart needed.
 
 The update can run while the app is open; only the files on disk are changed, and the running session keeps working on the old version until you restart.
 
