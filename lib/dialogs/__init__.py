@@ -32,6 +32,7 @@ from .commit_action_dialogs import (
 from .history_branch_dialogs import (
     ApplyPatchDialog,
     BlameFileDialog,
+    BranchesDialog,
     BrowseBranchDialog,
     BrowseCommitLogDialog,
     BrowseFileLogDialog,
