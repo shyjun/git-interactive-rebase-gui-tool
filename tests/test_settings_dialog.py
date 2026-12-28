@@ -62,6 +62,7 @@ class TestSettingsDialogPreview(unittest.TestCase):
             dlg = self.SettingsDialog()
             dlg.visibility_checks["Show Origin"].setChecked(True)
             dlg.signoff_default_checkbox.setChecked(True)
+            dlg.auto_check_updates_checkbox.setChecked(False)
             dlg.theme_combo.setCurrentText("Dark")
             dlg.ok_btn.click()
             mocked_settings.assert_not_called()
@@ -70,6 +71,7 @@ class TestSettingsDialogPreview(unittest.TestCase):
         fresh = self.SettingsDialog()
         self.assertFalse(fresh.visibility_checks["Show Origin"].isChecked())
         self.assertFalse(fresh.signoff_default_checkbox.isChecked())
+        self.assertTrue(fresh.auto_check_updates_checkbox.isChecked())
         self.assertEqual(fresh.theme_combo.currentText(), "Light")
 
     def test_difftool_custom_fields_toggle_locally(self):

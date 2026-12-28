@@ -84,18 +84,13 @@ class SettingsDialog(QDialog):
         self.stack = QStackedWidget()
         right.addWidget(self.stack, 1)
 
-        builders = {
-            "Appearance": self._build_appearance_page,
-            "Commit": self._build_commit_page,
-            "External Tools": self._build_external_tools_page,
-            "Repository": self._build_repository_page,
-        }
-        for category in self.CATEGORIES:
-            builder = builders.get(category)
-            if builder is not None:
-                builder()
-            else:
-                self._build_placeholder_page(category)
+        # Pages are built in the same order as CATEGORIES.
+        self._build_appearance_page()
+        self._build_commit_page()
+        self._build_external_tools_page()
+        self._build_updates_page()
+        self._build_repository_page()
+        self._build_advanced_page()
 
         self.sidebar.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.sidebar.setCurrentRow(0)
@@ -178,10 +173,6 @@ class SettingsDialog(QDialog):
     def _indent(widget, left=22):
         widget.setContentsMargins(left, 0, 0, 0)
         return widget
-
-    def _build_placeholder_page(self, category):
-        layout = self._add_page(category, category, "Preview page.")
-        layout.addStretch()
 
     # ------------------------------------------------------------------ #
     # Appearance
@@ -355,6 +346,36 @@ class SettingsDialog(QDialog):
         self.args_edit.setEnabled(is_custom)
 
     # ------------------------------------------------------------------ #
+    # Updates
+    # ------------------------------------------------------------------ #
+    def _build_updates_page(self):
+        layout = self._add_page(
+            "Updates",
+            "Updates",
+            "Control how the tool checks for new versions.",
+        )
+
+        updates_box, updates_layout = self._group_box("Updates")
+        self.auto_check_updates_checkbox = QCheckBox(
+            "Check for updates at startup")
+        self.auto_check_updates_checkbox.setChecked(True)
+        updates_layout.addWidget(self.auto_check_updates_checkbox)
+        updates_layout.addWidget(self._hint(
+            "Automatically check for a newer version when the tool starts."))
+
+        row = QHBoxLayout()
+        self.check_now_btn = QPushButton("Check now")
+        self.update_status_label = QLabel("Not checked yet.")
+        self.update_status_label.setStyleSheet(
+            "font-weight: normal; color: gray;")
+        row.addWidget(self.check_now_btn)
+        row.addWidget(self.update_status_label, 1)
+        updates_layout.addLayout(row)
+
+        layout.addWidget(updates_box)
+        layout.addStretch()
+
+    # ------------------------------------------------------------------ #
     # Repository
     # ------------------------------------------------------------------ #
     def _build_repository_page(self):
@@ -388,4 +409,28 @@ class SettingsDialog(QDialog):
         layout.addWidget(self._hint(
             "Other repository-specific settings will appear here as they "
             "become available."))
+        layout.addStretch()
+
+    # ------------------------------------------------------------------ #
+    # Advanced
+    # ------------------------------------------------------------------ #
+    def _build_advanced_page(self):
+        layout = self._add_page(
+            "Advanced",
+            "Advanced",
+            "Reset application preferences to their defaults.",
+        )
+
+        reset_box, reset_layout = self._group_box("Reset Preferences")
+        reset_layout.addWidget(self._hint(
+            "Reset all global preferences to defaults and restart the "
+            "application. Repository-specific settings are managed "
+            "separately."))
+        self.reset_preferences_btn = QPushButton("Reset Preferences…")
+        reset_row = QHBoxLayout()
+        reset_row.addWidget(self.reset_preferences_btn)
+        reset_row.addStretch()
+        reset_layout.addLayout(reset_row)
+
+        layout.addWidget(reset_box)
         layout.addStretch()
