@@ -36,6 +36,7 @@ from .history_branch_dialogs import (
     BrowseCommitLogDialog,
     BrowseFileLogDialog,
     CheckoutBranchDialog,
+    CreateBranchDialog,
     DiffFileAtRefDialog,
     MergeBaseDialog,
     MergeBaseResultDialog,

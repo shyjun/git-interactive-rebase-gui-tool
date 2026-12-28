@@ -30,6 +30,8 @@ from lib.git_helpers import (
     commit_exists,
     get_branch_names,
     get_current_branch,
+    local_branch_exists,
+    validate_branch_name,
 )
 from lib.utils import get_theme_colors
 
@@ -448,6 +450,83 @@ class ApplyPatchDialog(QDialog):
     @property
     def commit_wanted(self):
         return self.commit_cb.isChecked()
+
+
+class CreateBranchDialog(QDialog):
+    """Dialog to create a local branch at a selected commit."""
+
+    def __init__(self, repo_path, sha, subject="", parent=None):
+        super().__init__(parent)
+        self.repo_path = repo_path
+        self.sha = sha
+        self.setWindowTitle("Create Branch Here")
+        self.setMinimumWidth(460)
+        self.setModal(True)
+
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(20, 20, 20, 20)
+        layout.setSpacing(12)
+
+        commit_label = QLabel(f"Create branch at commit: {sha[:12]}")
+        commit_label.setStyleSheet("font-weight: bold;")
+        layout.addWidget(commit_label)
+
+        if subject:
+            subject_label = QLabel(subject)
+            subject_label.setWordWrap(True)
+            subject_label.setToolTip(subject)
+            layout.addWidget(subject_label)
+
+        branch_label = QLabel("New branch name:")
+        layout.addWidget(branch_label)
+
+        self.branch_edit = QLineEdit()
+        self.branch_edit.setPlaceholderText("e.g. feature/my-branch")
+        self.branch_edit.setToolTip(
+            "Name for the new local branch. The current branch and HEAD "
+            "stay unchanged.")
+        layout.addWidget(self.branch_edit)
+
+        self.error_label = QLabel("")
+        self.error_label.setWordWrap(True)
+        self.error_label.setStyleSheet("color: #f92672;")
+        self.error_label.hide()
+        layout.addWidget(self.error_label)
+
+        self.create_btn = QPushButton("Create Branch")
+        self.create_btn.setDefault(True)
+        self.create_btn.setToolTip("Create the branch at this commit.")
+        self.create_btn.clicked.connect(self._on_create)
+
+        cancel_btn = QPushButton("Cancel")
+        cancel_btn.clicked.connect(self.reject)
+
+        btn_layout = QHBoxLayout()
+        btn_layout.addStretch()
+        btn_layout.addWidget(cancel_btn)
+        btn_layout.addWidget(self.create_btn)
+        layout.addLayout(btn_layout)
+
+        self.branch_edit.setFocus()
+
+    @property
+    def branch_name(self):
+        return self.branch_edit.text().strip()
+
+    def _show_error(self, message):
+        self.error_label.setText(message)
+        self.error_label.setVisible(bool(message))
+        self.branch_edit.setFocus()
+
+    def _on_create(self):
+        name = self.branch_name
+        ok, error = validate_branch_name(self.repo_path, name)
+        if ok and local_branch_exists(self.repo_path, name):
+            ok, error = False, f"Branch '{name}' already exists."
+        if not ok:
+            self._show_error(error)
+            return
+        self.accept()
 
 
 class TagCommitDialog(QDialog):

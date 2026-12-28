@@ -10,14 +10,17 @@ from PySide6.QtWidgets import (
 )
 from lib.git_helpers import (
     apply_patch_file,
+    create_branch,
     get_commit_files_with_status,
     get_commit_subject,
     get_full_commit_message,
     get_revert_commit_message,
+    rebase_in_progress,
     resolve_ref,
 )
 from lib.dialogs import (
     ApplyPatchDialog,
+    CreateBranchDialog,
     NewCommitMessageDialog,
     ProgressDialog,
     RefTargetDialog,
@@ -346,6 +349,37 @@ class CommitOpsMixin:
             return
         QMessageBox.information(self, "Tag Created",
                                 f"Tag '{tag_name}' created on commit {sha[:8]}.")
+        self.load_history()
+
+    def handle_create_branch_at_commit(self, item):
+        """Creates a local branch at the selected commit without checking it out."""
+        if not item:
+            return
+        if not self._check_not_viewer_mode():
+            return
+        if rebase_in_progress(self.repo_path):
+            QMessageBox.warning(
+                self, "Create Branch",
+                "Cannot create a branch while a rebase is in progress.")
+            return
+        sha = item.text().split()[0]
+        subject = get_commit_subject(self.repo_path, sha) or ""
+        dlg = CreateBranchDialog(self.repo_path, sha, subject, self)
+        if dlg.exec() != QDialog.Accepted:
+            _log("[commit] Create branch cancelled")
+            return
+        branch_name = dlg.branch_name
+        ok, error = create_branch(self.repo_path, branch_name, sha)
+        if not ok:
+            QMessageBox.critical(
+                self, "Create Branch Failed",
+                f"Could not create branch '{branch_name}' at commit "
+                f"{sha[:8]}.\n\n{error}")
+            return
+        _log(f"[commit] Created branch '{branch_name}' at {sha[:10]}")
+        QMessageBox.information(
+            self, "Branch Created",
+            f"Branch '{branch_name}' created at commit {sha[:8]}.")
         self.load_history()
 
     def handle_view_commit_by_sha(self):
