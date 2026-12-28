@@ -10,7 +10,7 @@ from unittest.mock import MagicMock, patch
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 try:
-    from PySide6.QtCore import QSettings
+    from PySide6.QtCore import QSettings, Qt
     from PySide6.QtWidgets import QApplication, QDialog, QWidget
     HAS_PYSIDE = True
 except ImportError:
@@ -222,6 +222,60 @@ class TestSettingsDialog(unittest.TestCase):
         self.dlg.none_radio.setChecked(True)
         self.assertFalse(self.dlg.command_edit.isEnabled())
         self.assertFalse(self.dlg.args_edit.isEnabled())
+
+    def test_external_tools_validation_and_custom_apply(self):
+        self.dlg.sidebar.setCurrentRow(
+            self.dlg.sidebar.row(self.dlg.sidebar.findItems(
+                "Appearance", Qt.MatchExactly)[0]))
+        self.dlg.custom_radio.setChecked(True)
+        self.dlg.command_edit.setText("")
+        with patch(
+            "lib.dialogs.settings_dialog.QMessageBox.warning",
+        ) as warning:
+            self.dlg.apply_btn.click()
+        warning.assert_called_once()
+        self.assertNotEqual(self.settings.value("difftool/mode"), "custom")
+        self.assertIn("External Tools", self.dlg.sidebar.currentItem().text())
+
+        self.dlg.command_edit.setText("meld")
+        self.dlg.args_edit.setText("{file2} {file1}")
+        self.dlg.apply_btn.click()
+        self.assertEqual(self.settings.value("difftool/mode"), "custom")
+        self.assertEqual(self.settings.value("difftool/command"), "meld")
+        self.assertEqual(
+            self.settings.value("difftool/args"), "{file2} {file1}")
+
+    def test_external_tools_git_mode_requires_configured_difftool(self):
+        self.dlg.git_radio.setChecked(True)
+        with patch(
+            "lib.git_helpers.get_difftool_name", return_value=None,
+        ), patch(
+            "lib.dialogs.settings_dialog.QMessageBox.warning",
+        ) as warning:
+            self.dlg.apply_btn.click()
+        warning.assert_called_once()
+        self.assertNotEqual(self.settings.value("difftool/mode"), "git")
+
+        with patch(
+            "lib.git_helpers.get_difftool_name", return_value="meld",
+        ):
+            self.dlg.apply_btn.click()
+        self.assertEqual(self.settings.value("difftool/mode"), "git")
+        self.assertEqual(self.settings.value("difftool/command"), "")
+        self.assertEqual(self.settings.value("difftool/args"), "")
+
+    def test_difftool_panel_reflects_git_difftool_status(self):
+        with patch(
+            "lib.git_helpers.get_difftool_name", return_value="meld",
+        ):
+            self.dlg.difftool_panel.refresh_git_status()
+        self.assertIn("meld", self.dlg.git_tool_label.text())
+        self.assertIn("Configured", self.dlg.git_status_label.text())
+
+        with patch("lib.git_helpers.get_difftool_name", return_value=None):
+            self.dlg.difftool_panel.refresh_git_status()
+        self.assertIn("Not configured", self.dlg.git_tool_label.text())
+        self.assertIn("Not configured", self.dlg.git_status_label.text())
 
     def test_check_now_delegates_to_parent_and_updates_status(self):
         parent = _UpdateParent()
