@@ -76,6 +76,10 @@ from .font_dialog import (
     FontDialog,
 )
 
+from .settings_dialog import (
+    SettingsDialog,
+)
+
 from .push_dialog import (
     PushDialog,
 )
