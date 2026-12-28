@@ -292,6 +292,94 @@ def create_branch(repo_path, branch_name, start_point):
         return False, str(exc)
 
 
+def list_local_branches(repo_path):
+    """Return local branches as dicts with name, short SHA, subject, is_current.
+
+    The currently checked-out branch is sorted first, then alphabetically.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "for-each-ref",
+             "--format=%(refname:short)\t%(objectname:short)\t%(subject)",
+             "refs/heads/"],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode != 0:
+            return []
+        current = get_current_branch(repo_path)
+        branches = []
+        for line in result.stdout.splitlines():
+            if not line.strip():
+                continue
+            parts = line.split("\t", 2)
+            if len(parts) < 2:
+                continue
+            name = parts[0]
+            sha = parts[1]
+            subject = parts[2] if len(parts) > 2 else ""
+            branches.append({
+                "name": name,
+                "sha": sha,
+                "subject": subject,
+                "is_current": name == current,
+            })
+        branches.sort(key=lambda b: (not b["is_current"], b["name"].casefold()))
+        return branches
+    except Exception as exc:
+        _log(f"[git_helpers] list_local_branches failed: {exc}")
+        return []
+
+
+def rename_branch(repo_path, old_name, new_name):
+    """Rename a local branch. Returns ``(ok, error_message)``."""
+    old = (old_name or "").strip()
+    new = (new_name or "").strip()
+    if not local_branch_exists(repo_path, old):
+        return False, f"Local branch '{old}' does not exist."
+    if old == new:
+        return False, "New branch name must be different from the current name."
+    ok, error = validate_branch_name(repo_path, new)
+    if not ok:
+        return False, error
+    if local_branch_exists(repo_path, new):
+        return False, f"Branch '{new}' already exists."
+    try:
+        result = subprocess.run(
+            ["git", "branch", "-m", old, new],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode == 0:
+            return True, ""
+        detail = (result.stderr or result.stdout or "").strip()
+        return False, detail or f"git branch -m exited with code {result.returncode}"
+    except Exception as exc:
+        return False, str(exc)
+
+
+def delete_branch(repo_path, branch_name, force=False):
+    """Delete a local branch. Safe delete unless ``force=True``."""
+    name = (branch_name or "").strip()
+    if not local_branch_exists(repo_path, name):
+        return False, f"Local branch '{name}' does not exist."
+    if name == get_current_branch(repo_path):
+        return False, f"Cannot delete the current branch '{name}'."
+    flag = "-D" if force else "-d"
+    try:
+        result = subprocess.run(
+            ["git", "branch", flag, name],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode == 0:
+            return True, ""
+        detail = (result.stderr or result.stdout or "").strip()
+        return False, detail or f"git branch {flag} exited with code {result.returncode}"
+    except Exception as exc:
+        return False, str(exc)
+
+
 def normalize_branch_ref(repo_path, branch_name):
     """Converts a user-typed branch name into a ref that ``git log`` accepts.
 

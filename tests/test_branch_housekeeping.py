@@ -84,6 +84,70 @@ class TestCreateBranchHelpers(BranchRepoFixture):
         self.assertIn("already exists", err2)
 
 
+class TestBranchHousekeepingHelpers(BranchRepoFixture):
+    def test_list_local_branches_current_first_then_alphabetical(self):
+        from lib.git_helpers import list_local_branches
+
+        _git(self.repo, "branch", "zeta", self.base_sha)
+        _git(self.repo, "branch", "alpha", self.root_sha)
+        branches = list_local_branches(self.repo)
+        self.assertEqual(
+            [b["name"] for b in branches], ["main", "alpha", "zeta"])
+        self.assertTrue(branches[0]["is_current"])
+        self.assertEqual(branches[0]["sha"], self.base_sha[:7])
+        self.assertEqual(branches[0]["subject"], "Base")
+        self.assertFalse(branches[1]["is_current"])
+        self.assertEqual(branches[1]["sha"], self.root_sha[:7])
+
+    def test_rename_branch_current_and_non_current(self):
+        from lib.git_helpers import rename_branch
+
+        _git(self.repo, "branch", "topic", self.root_sha)
+        ok, err = rename_branch(self.repo, "topic", "renamed/topic")
+        self.assertTrue(ok, err)
+        self.assertEqual(self._branch_sha("renamed/topic"), self.root_sha)
+        with self.assertRaises(subprocess.CalledProcessError):
+            _git(self.repo, "rev-parse", "--verify", "refs/heads/topic")
+
+        ok, err = rename_branch(self.repo, "main", "trunk")
+        self.assertTrue(ok, err)
+        self.assertEqual(self._current_branch(), "trunk")
+        self.assertEqual(self._branch_sha("trunk"), self.base_sha)
+
+        ok, err = rename_branch(self.repo, "trunk", "renamed/topic")
+        self.assertFalse(ok)
+        self.assertIn("already exists", err)
+        ok, err = rename_branch(self.repo, "trunk", "trunk")
+        self.assertFalse(ok)
+        self.assertIn("different", err)
+        ok, err = rename_branch(self.repo, "missing", "new-name")
+        self.assertFalse(ok)
+        self.assertIn("does not exist", err)
+
+    def test_delete_branch_safe_force_and_current_refusal(self):
+        from lib.git_helpers import delete_branch
+
+        ok, err = delete_branch(self.repo, "main")
+        self.assertFalse(ok)
+        self.assertIn("current branch", err)
+
+        _git(self.repo, "branch", "merged", self.root_sha)
+        ok, err = delete_branch(self.repo, "merged")
+        self.assertTrue(ok, err)
+
+        _git(self.repo, "checkout", "-qb", "unmerged")
+        unmerged_sha = self._commit("unmerged.txt", "Unmerged")
+        _git(self.repo, "checkout", "-q", "main")
+        ok, err = delete_branch(self.repo, "unmerged")
+        self.assertFalse(ok)
+        self.assertIn("not fully merged", err.lower())
+        self.assertEqual(self._branch_sha("unmerged"), unmerged_sha)
+        ok, err = delete_branch(self.repo, "unmerged", force=True)
+        self.assertTrue(ok, err)
+        with self.assertRaises(subprocess.CalledProcessError):
+            _git(self.repo, "rev-parse", "--verify", "refs/heads/unmerged")
+
+
 @unittest.skipUnless(HAS_PYSIDE, "PySide6 not available")
 class TestCreateBranchDialog(BranchRepoFixture):
     @classmethod
