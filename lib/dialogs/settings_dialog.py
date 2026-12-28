@@ -136,10 +136,10 @@ class SettingsDialog(QDialog):
             self._update_repo_inherit_label)
         self._populate_controls()
 
-        # Repository overrides only make sense in an editable repository
-        # window.  Browse-mode and standalone windows keep the read-only/
-        # global scope.
-        self._repository_available = bool(self.repo_path) and not self._browse_mode
+        # Repository overrides are unavailable in read-only browse windows.
+        # A standalone dialog without a repository path still shows the
+        # placeholder page for layout/preview consistency.
+        self._repository_available = not self._browse_mode
         if not self._repository_available:
             repo_index = self.CATEGORIES.index("Repository")
             self.sidebar.takeItem(repo_index)
@@ -621,9 +621,8 @@ class SettingsDialog(QDialog):
 
         reset_box, reset_layout = self._group_box("Reset Preferences")
         reset_layout.addWidget(self._hint(
-            "Reset all global preferences to defaults and restart the "
-            "application. Repository-specific settings are managed "
-            "separately."))
+            "Reset all preferences to defaults and restart the application. "
+            "This also clears repository-specific overrides."))
         self.reset_preferences_btn = QPushButton("Reset Preferences…")
         self.reset_preferences_btn.clicked.connect(
             self._on_reset_preferences)

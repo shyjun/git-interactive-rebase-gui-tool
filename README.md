@@ -94,7 +94,7 @@ A Python-based Git Interactive Rebase GUI tool to visually manage commit history
 * **Rebase onto**: One-click `git rebase main` / `git rebase master`, or rebase onto any branch/SHA you type.
 * **Origin helpers**: `git fetch` / `git pull` / `git pull --rebase` via the **Pull** strategy dialog (with automatic conflict pre-check), `git reset --hard origin/<branch>`, and `git push` (`--force` / `--force-with-lease`) — see [Origin Operations](#-origin-operations).
 * **Stash management**: Unstaged changes at startup can be **stashed**, **committed** (per file or all at once), **amended into HEAD**, or **discarded**. The app-created stash is tracked and offered for pop at exit, with conflict warnings before doing so.
-* **Commit sign-off (`git commit -s`)**: Commit, amend, and rephrase message dialogs include an unchecked **Sign off** checkbox that adds a `Signed-off-by: Name <email>` trailer using the repository's Git identity. If `user.name` / `user.email` is missing, the checkbox is disabled with a clear message. Existing trailers are preserved and Git avoids duplicating your own sign-off. (A persistent “sign off by default” setting is planned later.)
+* **Commit sign-off (`git commit -s`)**: Commit, amend, and rephrase message dialogs include a **Sign off** checkbox that adds a `Signed-off-by: Name <email>` trailer using the repository's Git identity. The default is off unless enabled in **Configure → Preferences… → Commit**; a per-repository override can be set on the **Repository** page. If `user.name` / `user.email` is missing, the checkbox is disabled with a clear message. Existing trailers are preserved and Git avoids duplicating your own sign-off.
 * **Commit Selectively**: Instead of committing everything at once, choose exactly what to commit from the unstaged-changes dialog:
   * Per-file **checkboxes** with `+N -M` stats; the bottom pane previews the **combined diff** of the checked files, with separator lines between files (like the main diff pane)
   * **Commit Selected Files** — a single commit containing only the checked files
@@ -123,6 +123,7 @@ Screenshots: [docs/screenshots.md §22 Origin Options](docs/screenshots.md#22-or
 * **Adaptive Themes**: Toggle between a refined **Dark Theme** (VS Code-inspired charcoal palette) and a clean **Light Theme**.
 * **Global consistency**: Every button, scrollbar, and dialog follows the chosen theme.
 * **Persistent settings**: Theme, font family, font size, and UI preferences are saved across sessions.
+* **Preferences window**: **Configure → Preferences…** collects appearance, commit sign-off defaults, external diff tools, update checks, per-repository overrides, and reset controls. Edits are staged in the dialog: **Cancel** leaves all settings unchanged, **Apply** saves without closing, and **OK** saves and closes. Repository-specific overrides resolve as repository override → global setting → built-in default.
 * **Per-window font zoom**: Adjust the code font-size with the **+/- (zoom)** buttons in the status bar.
 * **Visual feedback**: Instant "Copied" notifications for clipboard actions (SHA, message, or both).
 * **Resizable dialogs**: Long result/confirmation dialogs can be resized to read all the details.
@@ -322,7 +323,7 @@ The status bar always shows the running tool's version, for example **Version: c
 - **Update check failed** — the remote could not be reached (persistent; hover for details).
 - **Restart required** — an in-app update completed successfully; restart to use the new version.
 
-Running **Configure → Check for updates** manually updates the same indicator. To disable the automatic startup check, uncheck **Configure → Check for updates at startup**. The preference is remembered across sessions.
+Running **Configure → Check for updates** manually updates the same indicator. To disable the automatic startup check, uncheck **Configure → Check for updates at startup** (also available in **Configure → Preferences… → Updates**). The preference is remembered across sessions.
 
 #### Quick restart shortcut
 

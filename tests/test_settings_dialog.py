@@ -91,13 +91,14 @@ class TestSettingsDialog(unittest.TestCase):
             self.dlg.sidebar.setCurrentRow(row)
             self.assertEqual(self.dlg.stack.currentIndex(), row)
 
-    def test_repository_page_requires_editable_repository(self):
+    def test_repository_page_hidden_in_browse_mode(self):
         standalone = self.SettingsDialog(settings=self.settings)
         standalone_items = [
             standalone.sidebar.item(i).text()
             for i in range(standalone.sidebar.count())
         ]
-        self.assertNotIn("Repository", standalone_items)
+        self.assertEqual(
+            standalone_items, list(self.SettingsDialog.CATEGORIES))
 
         parent = _DummyParent(scope="browse", browse_mode=True)
         self.addCleanup(parent.deleteLater)
