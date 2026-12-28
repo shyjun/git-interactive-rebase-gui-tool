@@ -11,6 +11,7 @@ class PreferencesMixin:
         self._apply_preference_theme(prefs.theme)
         self._apply_preference_font(prefs.font_family, prefs.font_size)
         self._apply_preference_visibility(prefs.visibility)
+        self._apply_preference_updates(prefs.auto_check_updates)
 
         if getattr(prefs, "reset_column_widths", False):
             reset_columns = getattr(self, "_reset_column_widths", None)
@@ -74,3 +75,10 @@ class PreferencesMixin:
                 action.blockSignals(True)
                 action.setChecked(value)
                 action.blockSignals(False)
+
+    def _apply_preference_updates(self, auto_check_updates):
+        action = getattr(self, "auto_check_updates_action", None)
+        if action is not None:
+            action.blockSignals(True)
+            action.setChecked(bool(auto_check_updates))
+            action.blockSignals(False)

@@ -175,6 +175,7 @@ class TestPreferencesMixin(unittest.TestCase):
                 self.light_radio = _FakeRadio()
                 self.current_font_family = None
                 self.current_font_size = 10
+                self.auto_check_updates_action = _FakeAction()
                 self.theme_applied = None
                 self.font_updated = []
                 self.browse_font_propagated = 0
@@ -240,7 +241,7 @@ class TestPreferencesMixin(unittest.TestCase):
 
         harness = self._harness()
         prefs = Preferences(theme="dark", font_family="Fira Code",
-                            font_size=15)
+                            font_size=15, auto_check_updates=False)
         prefs.visibility["show_origin_options"] = True
         prefs.visibility["show_diffs"] = False
         prefs.reset_column_widths = True
@@ -258,6 +259,7 @@ class TestPreferencesMixin(unittest.TestCase):
         self.assertIn(("diffs", False), harness.visibility_calls)
         self.assertTrue(harness.show_origin_action.checked)
         self.assertFalse(harness.show_diffs_action.checked)
+        self.assertFalse(harness.auto_check_updates_action.checked)
         self.assertEqual(harness.reset_columns_calls, 1)
 
 

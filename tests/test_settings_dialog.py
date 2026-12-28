@@ -11,7 +11,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 try:
     from PySide6.QtCore import QSettings
-    from PySide6.QtWidgets import QApplication, QWidget
+    from PySide6.QtWidgets import QApplication, QDialog, QWidget
     HAS_PYSIDE = True
 except ImportError:
     HAS_PYSIDE = False
@@ -27,6 +27,29 @@ class _DummyParent(QWidget):
 
     def apply_preferences(self, prefs):
         self.applied.append(prefs)
+
+
+class _UpdateParent(_DummyParent):
+    def __init__(self):
+        super().__init__()
+        self.update_calls = []
+
+    def handle_check_for_updates(self, parent=None, on_status=None):
+        self.update_calls.append((parent, on_status))
+        if on_status is not None:
+            on_status("checking")
+            on_status("available", "abcdef1234567890")
+
+
+class _ResetParent(_DummyParent):
+    def __init__(self, result=True):
+        super().__init__()
+        self.reset_result = result
+        self.reset_calls = []
+
+    def _reset_preferences(self, parent=None):
+        self.reset_calls.append(parent)
+        return self.reset_result
 
 
 class TestSettingsDialog(unittest.TestCase):
@@ -178,6 +201,45 @@ class TestSettingsDialog(unittest.TestCase):
         self.dlg.none_radio.setChecked(True)
         self.assertFalse(self.dlg.command_edit.isEnabled())
         self.assertFalse(self.dlg.args_edit.isEnabled())
+
+    def test_check_now_delegates_to_parent_and_updates_status(self):
+        parent = _UpdateParent()
+        self.addCleanup(parent.deleteLater)
+        dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        dlg.check_now_btn.click()
+
+        self.assertEqual(len(parent.update_calls), 1)
+        callback_parent, callback = parent.update_calls[0]
+        self.assertIs(callback_parent, dlg)
+        self.assertIsNotNone(callback)
+        self.assertEqual(
+            dlg.update_status_label.text(), "Update available: abcdef12")
+        self.assertTrue(dlg.check_now_btn.isEnabled())
+
+        dlg._on_update_status("checking")
+        self.assertIn("Checking", dlg.update_status_label.text())
+        self.assertFalse(dlg.check_now_btn.isEnabled())
+        dlg._on_update_status("up_to_date")
+        self.assertEqual(dlg.update_status_label.text(), "Up to date.")
+        self.assertTrue(dlg.check_now_btn.isEnabled())
+
+    def test_reset_preferences_delegates_to_parent(self):
+        parent = _ResetParent(result=True)
+        self.addCleanup(parent.deleteLater)
+        dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        dlg.reset_preferences_btn.click()
+        self.assertEqual(parent.reset_calls, [dlg])
+        self.assertEqual(dlg.result(), QDialog.Accepted)
+
+    def test_reset_preferences_not_confirmed_keeps_dialog_open(self):
+        parent = _ResetParent(result=False)
+        self.addCleanup(parent.deleteLater)
+        dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        dlg.show()
+        self.addCleanup(dlg.close)
+        dlg.reset_preferences_btn.click()
+        self.assertEqual(parent.reset_calls, [dlg])
+        self.assertTrue(dlg.isVisible())
 
 
 @unittest.skipUnless(HAS_PYSIDE, "PySide6 not available")
