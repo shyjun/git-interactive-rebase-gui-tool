@@ -87,7 +87,9 @@ Visual documentation for the Git Interactive Rebase GUI Tool. Each section descr
 57. [Submodule Manager](#57-submodule-manager)
 58. [Rename/Move a File/Folder](#58-renamemove-a-filefolder)
 59. [Remove a File from Repo](#59-remove-a-file-from-repo)
-60. [Keyboard Shortcuts](#60-keyboard-shortcuts)
+60. [Preferences Window](#60-preferences-window)
+61. [Branches Window](#61-branches-window)
+62. [Keyboard Shortcuts](#62-keyboard-shortcuts)
 
 ---
 
@@ -187,7 +189,7 @@ The main window displays your commit history in an interactive list with action 
 
 ![Main Interface](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/main-interface.webp)
 
-**Description:** The main window shows the commit list with SHA, message, and branch indicators. The details panel displays commit metadata (SHA, author, date, changed files). A **diff pane** is docked on the right side (marked in the screenshot above) — click any commit to view its diff there (added lines in green, removed lines in red, with line numbers), in either **Plain Diff** or **File-wise Diff** mode (see [10](#10-diff-viewer) and [11](#11-diff-pane)). The top toolbar includes search (with **`<` / `>`** buttons to jump to the previous / next matching commit), the **Search Options** dropdown (Match Case / Whole Word / Display Only Matching), theme toggle, zoom controls, a **Git Diff** button (main window only — opens the unstaged-changes diff viewer with Plain / File-wise / Tree-wise tabs; shows *"No unstaged changes"* when there is nothing to view), a **Git Status** button (main window only — runs `git status` and shows the output in a dialog with a Copy to Clipboard button), a **Repo** menu (View PR Diff, View a Commit, Cherry-pick 1 Commit, Browse Branch, Browse File Log, Browse Log of a Commit, Browse Reflog, Browse Stashes, Find Merge-base), and reset options.
+**Description:** The main window shows the commit list with SHA, message, and branch indicators. The details panel displays commit metadata (SHA, author, date, changed files). A **diff pane** is docked on the right side (marked in the screenshot above) — click any commit to view its diff there (added lines in green, removed lines in red, with line numbers), in either **Plain Diff** or **File-wise Diff** mode (see [10](#10-diff-viewer) and [11](#11-diff-pane)). The top toolbar includes search (with **`<` / `>`** buttons to jump to the previous / next matching commit), the **Search Options** dropdown (Match Case / Whole Word / Display Only Matching), theme toggle, zoom controls, a **Git Diff** button (main window only — opens the unstaged-changes diff viewer with Plain / File-wise / Tree-wise tabs; shows *"No unstaged changes"* when there is nothing to view), a **Git Status** button (main window only — runs `git status` and shows the output in a dialog with a Copy to Clipboard button), a **Repo** menu (View PR Diff, View a Commit, Cherry-pick 1 Commit, Apply Patch, Add Untracked File(s), Handle Staged Changes, Browse Branch, Browse File Log, Blame a File, Browse Log of a Commit, Browse Reflog, Browse Stashes, Browse Tags, Open File at Commit, Find Merge-base, Rename/Move a File/Folder, Remove a File from Repo, Submodules, Checkout Branch, and Branches), and reset options.
 
 The status bar always shows the running tool's version (`Version: <short-sha>`). It also holds a **Configure** button whose **Show/Hide** menu lets you toggle which markers/columns and controls are visible — each choice is remembered across sessions:
 
@@ -198,9 +200,11 @@ The status bar always shows the running tool's version (`Version: <short-sha>`).
 - **Show Tags** → tag names next to commits (purple `{tag}` labels)
 - **Show Stats** → per-commit line stats
 - **Show Date** → commit dates
+- **Show Author** → commit author names
 - **Show Diffs** → the right-side diff pane
+- **Reset Column Widths** → restore author, stats, and date column widths to defaults
 
-The status bar also shows the commit count. Right-click any commit to access the context menu with all rebase actions.
+The same visibility choices and Reset Column Widths button are available under **Configure → Preferences… → Appearance** (see [Preferences Window](#60-preferences-window)). The status bar also shows the commit count. Right-click any commit to access the context menu with all rebase actions.
 
 ---
 
@@ -232,6 +236,7 @@ Access all commit actions via right-click menu.
 - Refine changes (hunk-level)
 - Consolidated Diff (set start, diff to here, from here till HEAD, git difftool)
 - Browse file log
+- **Create Branch Here…** — at the bottom of the menu, after a separator following the clipboard actions; creates a local branch pointing at this commit without switching to it (see [Branches Window](#61-branches-window))
 
 In the file-wise diff viewer and blame viewer, right-clicking a file also shows:
 
@@ -250,25 +255,29 @@ The **Repo** button in the main window's toolbar groups the repository-wide tool
 - **View PR Diff** → Open a read-only **PR Preview** showing the combined branch diff versus its merge-base (see [PR Diff / PR Preview](#28-pr-diff--pr-preview))
 - **View a Commit…** → Open any commit by SHA in a read-only tabbed viewer (Plain / File-wise diff)
 - **Cherry-pick 1 Commit** → Cherry-pick a single commit by SHA (see [Cherry-pick](#31-cherry-pick))
+- **Apply Patch…** → Apply a unified-diff or format-patch file, leaving the changes unstaged or committing them with the patch's own message (see [Apply Patch](#32-apply-patch))
+- **Add Untracked File(s)…** → Stage untracked files or stage and commit/amend them (see [Add Untracked Files Dialog](#47-add-untracked-files-dialog))
+- **Handle Staged Changes…** → Open the staged-changes dialog (see [Handle Staged Changes](#45-handle-staged-changes))
 - **Browse Branch** → Open a read-only window of another branch's history (see [Browse Branch](#23-browse-branch))
-- **Checkout Branch** → Switch to another local branch, or create a local tracking branch from an `origin/*` branch, after confirming the working tree is clean; undo/redo and reset targets are re-based to the new branch
 - **Browse File Log** → Open a read-only window of a single file's history (see [Browse File Log](#24-browse-file-log))
 - **Blame a File** → Open a read-only blame viewer for a single file (see [Blame a file](#42-blame-a-file))
 - **Browse Log of a Commit** → Open a read-only history window for any commit SHA or ref, prompted with the number of commits to show (see [Browse Log of a Commit](#25-browse-log-of-a-commit))
 - **Browse Reflog** → Open a read-only window of the repository's HEAD reflog (see [Browse Reflog](#26-browse-reflog))
-- **Browse Stashes** → Open a read-only window of the repository's stash list (see [Browse Stashes](#27-browse-stashes))
 - **Browse Tags** → Open a read-only window listing all tags with their commit info (see [Browse Tags](#43-browse-tags))
+- **Browse Stashes** → Open a read-only window of the repository's stash list (see [Browse Stashes](#27-browse-stashes))
 - **Open File at Commit…** → Browse and open a file at any commit, branch, or tag with the system default app. Enter a SHA/branch/tag, type or browse for a file, and open that version of the file (see [Open with System Default App](#102-file-wise-diff))
 - **Find Merge-base…** → Compute the merge-base between the current branch and another branch (see [Find Merge-base](#30-find-merge-base))
 - **Rename/Move a File/Folder…** → Rename or move a file/folder in the working tree, then choose **Stage** (index only), **Commit** (new commit), or **Amend** (into HEAD, message editable); the commit/amend dialogs open before anything moves, so cancelling aborts cleanly (see [Rename/Move a File/Folder](#58-renamemove-a-filefolder))
 - **Remove a File from Repo…** → Remove a tracked file/folder from the working tree (`git rm`, folders removed recursively), then choose **Stage** (index only), **Commit** (new commit), or **Amend** (into HEAD, message editable); a Yes/No confirmation appears before anything is deleted and warns when uncommitted changes would be discarded (`git rm -f`) — untracked paths are rejected, since they have no history to restore from (see [Remove a File from Repo](#59-remove-a-file-from-repo))
 - **Submodules…** → Open the manager for submodules and embedded gitlinks — stage, discard, or commit pointer changes (see [Submodule Manager](#57-submodule-manager))
+- **Checkout Branch** → Switch to another local branch, or create a local tracking branch from an `origin/*` branch, after confirming the working tree is clean; disabled while a rebase is in progress. Undo/redo, failsafe, BEST_COMMITID, and consolidated-diff targets are reset/re-based to the new branch
+- **Branches…** → Open the local-branch window to switch, browse, rename, or delete branches (see [Branches Window](#61-branches-window))
 
 ---
 
 ## 5. Configure Menu
 
-The **Configure** button in the status bar controls which markers, columns, and panels are visible.
+The **Configure** button in the status bar controls which markers, columns, and panels are visible, and provides Preferences, Reset Preferences, and update actions.
 
 **Description:** Click **Configure** in the status bar to open the menu (see [Context Menu](#3-context-menu) screenshot). The **Show/Hide** submenu lets you toggle each item; the choices are remembered across sessions:
 
@@ -279,16 +288,22 @@ The **Configure** button in the status bar controls which markers, columns, and 
 - **Show Tags** → tag names next to commits (see [Tag Commit](#41-tag-commit))
 - **Show Stats** → per-commit line stats
 - **Show Date** → commit dates
+- **Show Author** → commit author names
 - **Show Diffs** → the right-side diff pane (see [Diff Pane](#11-diff-pane))
+- **Reset Column Widths** → restore author, stats, and date column widths to defaults
+
+The same visibility settings and Reset Column Widths action are also in **Configure → Preferences… → Appearance** (see [Preferences Window](#60-preferences-window)).
 
 The menu also includes:
 
-- **Fonts** → Choose the monospace font family and size (see [Font Selection Dialog](#55-font-selection-dialog))
-- **External tools integration** → Configure diff tool (Not configured / Git configured / Custom command)
+- **Fonts** → Choose the monospace font family and size (see [Font Selection Dialog](#55-font-selection-dialog)); also available under Preferences → Appearance → Font
+- **External tools integration** → Configure diff tool (Not configured / Git configured / Custom command); shares the same panel as Preferences → External Tools (see [External Tools Dialog](#44-external-tools-dialog))
 - **Help** → links to the demo video, README, and contact
 - **Check for updates** → compares the running version against the remote
 - **Check for updates at startup** → tickable option to auto-check on launch (default: enabled)
-- **Reset Preferences** → reset all preferences (theme, font, UI toggles) to defaults and restart
+- **Preferences…** → Open the Preferences window for Appearance, Commit, External Tools, Updates, Repository, and Advanced settings (see [Preferences Window](#60-preferences-window))
+- **Reset Preferences** → confirm, clear all preferences — including theme, font, visibility, update checks, external tool choice, and per-repository overrides — back to defaults, and restart
+- **Restart** → only shown when running from a cloned repository; restarts the tool with the latest source
 
 ---
 
@@ -558,7 +573,7 @@ Squash a commit with its immediate neighbor (above or below).
 
 ![Squash Dialog](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/squash-dialogue.webp)
 
-**Description:** Right-click a commit and select "Squash with above" or "Squash with below" to open the squash dialog. You can either select a commit message from one of the commits being squashed, or enter your own custom commit message. Click "Confirm" to apply.
+**Description:** Right-click a commit and select "Squash with above" or "Squash with below" to open the squash dialog. You can either select a commit message from one of the commits being squashed, or enter your own custom commit message. Click "Confirm" to apply. The dialog also includes a **Sign off** checkbox (see the sign-off note below).
 
 ### Option 2: Select multiple commits and squash them together
 
@@ -568,7 +583,9 @@ Squash multiple adjacent commits at once.
 
 ![Multi Squash](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/squash-dialogue.webp)
 
-**Description:** In multi-select mode (see [Multi-Select Actions](#15-multi-select-actions)), select multiple adjacent commits by clicking on them, then choose **Squash selected commits** from the **Perform action on selected commits** menu (or use the context menu) to open the squash dialog. Edit the combined commit message in the dialog and click "Confirm" to apply.
+**Description:** In multi-select mode (see [Multi-Select Actions](#15-multi-select-actions)), select multiple adjacent commits by clicking on them, then choose **Squash selected commits** from the **Perform action on selected commits** menu (or use the context menu) to open the squash dialog. Edit the combined commit message in the dialog and click "Confirm" to apply. This dialog includes the same **Sign off** checkbox.
+
+> **Sign off:** The **Sign off** checkbox adds a `Signed-off-by: Name <email>` trailer (the same result as `git commit -s`) using the repository's `user.name` and `user.email`. It starts checked when the effective default is on — resolved as repository override → global Preferences default → off (see [Preferences Window](#60-preferences-window)). If the Git identity is not configured, the checkbox is disabled with a message. Existing `Signed-off-by` trailers are preserved and Git does not duplicate the same signer. Manage the global default in **Configure → Preferences… → Commit** and per-repository overrides in **Repository**.
 
 ---
 
@@ -820,7 +837,7 @@ Stage *parts* of a file — perfect when one file contains mixed edits (feature 
 
 Cancelling at any point stages nothing, and a failed staging/commit resets the index so nothing is half-committed. Complements [Refine Changes in File](#18-refine-changes-in-file): refine mixed changes out of past commits, and use `git add -p` to keep future commits clean from the start.
 
-> **Sign off note:** Commit, amend, and rephrase message dialogs include an unchecked **Sign off** checkbox that adds a `Signed-off-by: Name <email>` trailer (the same result as `git commit -s`) using the repository's `user.name` and `user.email`. It is unchecked by default; if the Git identity is not configured, the checkbox is disabled with a message. Existing `Signed-off-by` trailers are preserved and Git does not duplicate the same signer. This covers commit/amend, rephrase, staged and selective commits, hunk commits, untracked-file commits, bulk commit/amend, rename/move, remove-file, and submodule pointer commits; other history rewrites such as refine/move-hunk, split, squash, cherry-pick, and revert are unchanged.
+> **Sign off note:** Commit, amend, rephrase, and squash dialogs include a **Sign off** checkbox that adds a `Signed-off-by: Name <email>` trailer (the same result as `git commit -s`) using the repository's `user.name` and `user.email`. It starts checked when the effective default is on — resolved as repository override → global Preferences default → off — and is disabled with a message if the Git identity is not configured. Existing `Signed-off-by` trailers are preserved and Git does not duplicate the same signer. This covers commit/amend, rephrase, squash (above/below and multi-select), staged and selective commits, hunk commits, untracked-file commits, bulk commit/amend, rename/move, remove-file, and submodule pointer commits; other history rewrites such as refine/move-hunk, split, cherry-pick, and revert are unchanged. Manage the global default in **Configure → Preferences… → Commit** and per-repository overrides in **Repository** (see [Preferences Window](#60-preferences-window)).
 
 > **Submodule note:** **Bulk Commit** and **Amend** now commit exactly the file list they show — a submodule pointer change is never silently swept in. Commit pointer changes deliberately via **Repo → Submodules…** (see [Submodule Manager](#57-submodule-manager)). Discard, stash, and the selective-commit flows were already pathspec-based and unaffected.
 
@@ -1066,7 +1083,7 @@ Run the tool as a read-only browser.
 
 ![Viewer Mode](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/viewer-mode.webp)
 
-**Description:** Launch with `--viewer-mode` to disable all history-modifying operations (rebase, squash, rephrase, split, cherry-pick, reset, etc.). The tool highlights the **Exit Viewer Mode** button and shows a notice when entering Viewer Mode; press it to re-enable editing operations without restarting. Viewer windows (Browse Branch, Browse File Log, Browse Log of a Commit, Browse Reflog, Browse Stashes, PR Preview) open in Viewer Mode automatically.
+**Description:** Launch with `--viewer-mode` to disable all history-modifying operations (rebase, squash, rephrase, split, cherry-pick, reset, etc.). The tool highlights the **Exit Viewer Mode** button and shows a notice when entering Viewer Mode; press it to re-enable editing operations without restarting. Viewer windows (Browse Branch, Browse File Log, Browse Log of a Commit, Browse Reflog, Browse Stashes, PR Preview) open in Viewer Mode automatically. In Viewer Mode, Preferences locks history-modifying visibility options and hides the Repository overrides page, and the [Branches Window](#61-branches-window) keeps **Browse branch** available while disabling rename, delete, and switch.
 
 ---
 
@@ -1079,7 +1096,7 @@ Toggle between light and dark themes for comfortable viewing.
 
 ![Dark Theme](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/dark-theme.webp)
 
-**Description:** Switch between light and dark themes to suit your preference. The light theme (default) provides a clean, high-contrast interface for daytime use, while the dark theme features a VS Code-inspired charcoal palette that is easy on the eyes during extended sessions. Click the theme toggle (sun/moon icon) to switch. Theme preference is automatically saved across sessions.
+**Description:** Switch between light and dark themes to suit your preference. The light theme (default) provides a clean, high-contrast interface for daytime use, while the dark theme features a VS Code-inspired charcoal palette that is easy on the eyes during extended sessions. Click the theme toggle (sun/moon icon) to switch, or choose the theme under **Configure → Preferences… → Appearance → Theme** (see [Preferences Window](#60-preferences-window)). Theme preference is automatically saved across sessions.
 
 ---
 
@@ -1149,7 +1166,7 @@ The status bar always shows the running tool's version (`Version: <short-sha>`).
 - **Update check failed** appears if GitHub cannot be reached and stays visible (hover for details).
 - **Restart required** appears after an in-app update succeeds.
 
-Uncheck **Configure → Check for updates at startup** to disable the automatic check. Manual checks via **Configure → Check for updates** update the same indicator.
+Uncheck **Configure → Check for updates at startup** — or the same option under **Configure → Preferences… → Updates** — to disable the automatic check. Manual checks via **Configure → Check for updates** or **Preferences → Updates → Check now** update the same indicator.
 
 When running from a cloned repository, press **Ctrl+F9** after updating to restart with the latest code.
 
@@ -1217,13 +1234,13 @@ Right-click a tag to open its commit log or copy details. Double-click a tag to 
 
 ![External Tools Dialog](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/external-tools-dialog.webp)
 
-**Description:** Open **External tools integration** from the **Configure** menu to configure external diff tool integration. The dialog is organized with a **Diff tool** group box containing three modes:
+**Description:** Open **External tools integration** from the **Configure** menu — or **Configure → Preferences… → External Tools** — to configure external diff tool integration. The standalone dialog and the Preferences page share the same **Diff tool** panel, with three modes:
 
 - **Not configured** — External difftool integration is disabled.
 - **Use Git configured difftool** — Uses the difftool configured in your Git settings (`diff.tool`). Shows the detected tool name and status.
 - **Use custom command** — Specify a custom diff tool command and arguments (e.g. `kdiff3 {file1} {file2}`).
 
-Click **Refresh** to re-detect the Git difftool, **Save** to persist the choice, or **Cancel** to dismiss. The preference is stored in QSettings and remembered across sessions.
+Click **Refresh** to re-detect the Git difftool, **Save** to persist the choice, or **Cancel** to dismiss. Inside Preferences, changes follow **Apply** / **OK** / **Cancel** instead (see [Preferences Window](#60-preferences-window)). The preference is stored in QSettings and remembered across sessions.
 
 ---
 
@@ -1373,7 +1390,7 @@ Clicking a different tab switches normally without toggling. This works in the m
 - **OK** → applies the selected font and size, saved across sessions
 - **Cancel** → discards changes
 
-The selected font is used across the main window and all browse/viewer windows. Font preferences persist across sessions.
+The same font family and size controls are available under **Configure → Preferences… → Appearance → Font** (see [Preferences Window](#60-preferences-window)). The selected font is used across the main window and all browse/viewer windows. Font preferences persist across sessions.
 
 ---
 
@@ -1520,7 +1537,94 @@ The info line spells out the semantics: the path is deleted from the working tre
 
 ---
 
-## 60. Keyboard Shortcuts
+## 60. Preferences Window
+
+A side-bar based dialog that collects all persistent settings in one place.
+
+**Description:** Open **Configure → Preferences…** (or the keyboard shortcut's menu entry). The window has a **sidebar** on the left listing six categories; selecting one shows the corresponding page on the right. All edits are **staged** — **Cancel** discards every change, **Apply** saves without closing, and **OK** saves and closes.
+
+> **Screenshot placeholder:** capture the Preferences window with the Appearance page selected and add it to the git-interactive-rebase-gui-tool-screenshots repo as `screenshots/preferences-window.webp`.
+
+<!-- PLACEHOLDER SCREENSHOT:
+![Preferences Window](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/preferences-window.webp)
+-->
+
+### Categories
+
+| Category | What it controls |
+|----------|------------------|
+| **Appearance** | **Theme** — Light / Dark radio buttons. **Font** — monospace font family (`QFontComboBox`) and size (6–32). **Visibility** — check boxes for each of the markers and columns that the Configure → Show/Hide submenu also toggles (Origin, Rebase, Multi-Select, Local Branches, Tags, Stats, Date, Author, Diffs), plus a **Reset Column Widths** button that resets author/stats/date column widths on the next Apply or OK. In read-only browse windows, history-modifying visibility options are locked off. |
+| **Commit** | **Sign-off default** — whether commit-message dialogs start with the **Sign off** checkbox checked. Affected dialogs are: commit, amend, rephrase, and squash (above/below and multi-select). Repositories can override this from the Repository page. |
+| **External Tools** | The same **Diff tool** panel as the standalone **Configure → External tools integration** dialog (see [External Tools Dialog](#44-external-tools-dialog)). |
+| **Updates** | **Check for updates at startup** — tickable option. **Check now** button with a running status label, the same mechanism as **Configure → Check for updates** (see [Update the Tool](#40-update-the-tool)). |
+| **Repository** | **Commit sign-off override** for the currently open repository only: **Use global default** (inherits the Commit page's setting), **Always sign off**, or **Never sign off**. Hidden in read-only browse windows. |
+| **Advanced** | **Reset Preferences** button that erases *all* preferences — Appearance, Commit defaults, External Tools, Updates, Repository overrides — restores factory defaults, and restarts the application. |
+
+### Resolution order for repository-specific settings
+
+When the tool decides a value (e.g. whether to check the Sign off box), the first match wins:
+
+1. **Repository override** — stored in `QSettings` under a per-repo key (only Commit sign-off for now).
+2. **Global default** — the setting on the Commit page.
+3. **Built-in default** — the application's own hard-coded default.
+
+---
+
+## 61. Branches Window
+
+Manage local branches: create, switch, browse, rename, and delete.
+
+### Create Branch Here… (context menu)
+
+**Description:** Right-click any commit in the main history and choose **Create Branch Here…** at the bottom of the menu (after a separator following the clipboard actions). The dialog shows the target commit SHA and subject, then asks for a new branch name.
+
+**Validation:** The name is checked with `git check-ref-format --branch`. If a local branch with that name already exists, or the name is invalid, an inline error is shown and the dialog stays open until corrected or cancelled.
+
+**Behavior:** `git branch <name> <sha>` — the new branch points at the commit but is **not** checked out. HEAD stays on the current branch. The commit list refreshes after creation so the new branch label appears. Blocked in read-only mode and while a rebase is in progress.
+
+> **Screenshot placeholder:** capture the create-branch dialog with a name filled in and add it to the git-interactive-rebase-gui-tool-screenshots repo as `screenshots/create-branch-dialog.webp`.
+
+<!-- PLACEHOLDER SCREENSHOT:
+![Create Branch Dialog](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/create-branch-dialog.webp)
+-->
+
+### Branches Window (Repo → Branches…)
+
+**Description:** Open **Repo → Branches…** to see a dialog listing every local branch. The window is modal; it closes automatically when switching branches, browse, or when you press Close.
+
+**Columns:**
+
+| Column | Meaning |
+|--------|---------|
+| Current | `●` for the currently checked-out branch, empty otherwise |
+| Branch | Display name of the local branch |
+| Tip SHA | Short SHA of the branch's tip commit |
+| Subject | One-line commit subject of the tip commit |
+
+The current branch is listed **first**, then branches in alphabetical (case-insensitive) order.
+
+**Buttons:**
+
+| Button | Behavior |
+|--------|----------|
+| **Refresh** | Reloads the branch list from the repository. |
+| **Switch to** | Uses the standard checkout flow (`handle_checkout_branch`) — checks for clean working tree, confirms, runs `git checkout`, re-bases undo/redo and reset targets for the new branch, closes the Branches window on success. **Disabled** for the current branch, in read-only mode, and during a rebase. |
+| **Browse branch** | Closes the modal window first, then opens a read-only history window for the selected branch (default limit 50 commits). **Always enabled** even in read-only mode and during a rebase. |
+| **Rename…** | Prompts with an inline dialog, validates the new name (no duplicate, valid ref-format). Only one rename per open window and it refreshes the list after success. **Disabled** in read-only mode and during a rebase. |
+| **Delete Branch** | First asks for confirmation. Safe delete (`git branch -d`) — if the branch is not fully merged, a second dialog asks **Force delete?** before using `git branch -D`. The current branch cannot be selected or deleted. **Disabled** in read-only mode and during a rebase. |
+| **Close** | Dismisses the window. |
+
+**Changed signal:** Renames and deletions emit a `changed` signal that causes the main window to refresh the commit list and update its title — the undo/redo stack is **not** affected because HEAD does not change.
+
+> **Screenshot placeholder:** capture the Branches window with a few branches and add it to the git-interactive-rebase-gui-tool-screenshots repo as `screenshots/branches-window.webp`.
+
+<!-- PLACEHOLDER SCREENSHOT:
+![Branches Window](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/branches-window.webp)
+-->
+
+---
+
+## 62. Keyboard Shortcuts
 Keyboard shortcuts for faster navigation and workflow.
 
 | Shortcut | Action |
