@@ -3,6 +3,7 @@ from PySide6.QtWidgets import QMainWindow
 from lib.app_window.init_mixin import InitMixin
 from lib.app_window.ui_mixin import UIMixin
 from lib.app_window.appearance_mixin import AppearanceMixin
+from lib.app_window.preferences_mixin import PreferencesMixin
 from lib.app_window.toolbar_mixin import ToolbarMixin
 from lib.app_window.diff_mixin import DiffMixin
 from lib.app_window.undo_mixin import UndoMixin
@@ -26,6 +27,7 @@ class GitInteractiveRebaseApp(
     InitMixin,
     UIMixin,
     AppearanceMixin,
+    PreferencesMixin,
     ToolbarMixin,
     DiffMixin,
     UndoMixin,

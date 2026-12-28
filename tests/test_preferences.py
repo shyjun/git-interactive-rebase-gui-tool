@@ -138,5 +138,128 @@ class TestPreferencesModel(unittest.TestCase):
         )
 
 
+class _FakeRadio:
+    def __init__(self):
+        self.checked = False
+        self.blocked = False
+
+    def blockSignals(self, flag):
+        self.blocked = flag
+
+    def setChecked(self, checked):
+        self.checked = checked
+
+    def isChecked(self):
+        return self.checked
+
+
+class _FakeAction:
+    def __init__(self):
+        self.checked = False
+        self.blocked = False
+
+    def blockSignals(self, flag):
+        self.blocked = flag
+
+    def setChecked(self, checked):
+        self.checked = checked
+
+
+class TestPreferencesMixin(unittest.TestCase):
+    def _harness(self):
+        from lib.app_window.preferences_mixin import PreferencesMixin
+
+        class Harness(PreferencesMixin):
+            def __init__(self):
+                self.dark_radio = _FakeRadio()
+                self.light_radio = _FakeRadio()
+                self.current_font_family = None
+                self.current_font_size = 10
+                self.theme_applied = None
+                self.font_updated = []
+                self.browse_font_propagated = 0
+                self.visibility_calls = []
+                self.reset_columns_calls = 0
+                for name in (
+                    "show_origin_action", "show_rebase_action",
+                    "show_squash_action", "show_local_branches_action",
+                    "show_tags_action", "show_stats_action",
+                    "show_date_action", "show_author_action",
+                    "show_diffs_action",
+                ):
+                    setattr(self, name, _FakeAction())
+
+            def on_theme_toggled(self):
+                self.theme_applied = (
+                    "dark" if self.dark_radio.isChecked() else "light")
+
+            def update_font(self):
+                self.font_updated.append(
+                    (self.current_font_family, self.current_font_size))
+
+            def _propagate_browse_font(self):
+                self.browse_font_propagated += 1
+
+            def _record_visibility(self, key, checked):
+                self.visibility_calls.append((key, checked))
+
+            def on_origin_visibility_toggled(self, checked):
+                self._record_visibility("origin", checked)
+
+            def on_rebase_visibility_toggled(self, checked):
+                self._record_visibility("rebase", checked)
+
+            def on_squash_visibility_toggled(self, checked):
+                self._record_visibility("squash", checked)
+
+            def on_local_branches_visibility_toggled(self, checked):
+                self._record_visibility("local_branches", checked)
+
+            def on_tags_visibility_toggled(self, checked):
+                self._record_visibility("tags", checked)
+
+            def _on_stats_toggled(self, checked):
+                self._record_visibility("stats", checked)
+
+            def _on_date_toggled(self, checked):
+                self._record_visibility("date", checked)
+
+            def _on_author_toggled(self, checked):
+                self._record_visibility("author", checked)
+
+            def on_diffs_visibility_toggled(self, checked):
+                self._record_visibility("diffs", checked)
+
+            def _reset_column_widths(self):
+                self.reset_columns_calls += 1
+
+        return Harness()
+
+    def test_apply_preferences_updates_window(self):
+        from lib.preferences import Preferences
+
+        harness = self._harness()
+        prefs = Preferences(theme="dark", font_family="Fira Code",
+                            font_size=15)
+        prefs.visibility["show_origin_options"] = True
+        prefs.visibility["show_diffs"] = False
+        prefs.reset_column_widths = True
+
+        harness.apply_preferences(prefs)
+
+        self.assertTrue(harness.dark_radio.isChecked())
+        self.assertFalse(harness.light_radio.isChecked())
+        self.assertEqual(harness.theme_applied, "dark")
+        self.assertEqual(harness.current_font_family, "Fira Code")
+        self.assertEqual(harness.current_font_size, 15)
+        self.assertEqual(harness.font_updated, [("Fira Code", 15)])
+        self.assertEqual(harness.browse_font_propagated, 1)
+        self.assertIn(("origin", True), harness.visibility_calls)
+        self.assertIn(("diffs", False), harness.visibility_calls)
+        self.assertTrue(harness.show_origin_action.checked)
+        self.assertFalse(harness.show_diffs_action.checked)
+        self.assertEqual(harness.reset_columns_calls, 1)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,8 +1,7 @@
-"""Preview-only Preferences window.
+"""Preferences window backed by the shared preferences model.
 
-This is a UI scaffold for reviewing the sidebar/category layout. Controls
-display representative defaults but are intentionally not connected to
-settings persistence or the main window yet.
+Edits are staged in the controls and only written when Apply or OK is used,
+so Cancel never changes QSettings or the main window.
 """
 
 # pyrefly: ignore [missing-import]
@@ -25,6 +24,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QListWidgetItem,
+    QMessageBox,
     QPushButton,
     QRadioButton,
     QScrollArea,
@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 
 
 class SettingsDialog(QDialog):
-    """Sidebar-based Settings/Preferences preview."""
+    """Sidebar-based Preferences window."""
 
     CATEGORIES = (
         "Appearance",
@@ -60,8 +60,47 @@ class SettingsDialog(QDialog):
         ("Show Diffs", True, "Show or hide the right-side diff panel."),
     )
 
-    def __init__(self, parent=None):
+    VISIBILITY_KEYS = {
+        "Show Origin": "show_origin_options",
+        "Show Rebase": "show_rebase_options",
+        "Show Multi-Select": "show_multiselect_options",
+        "Show Local Branches": "show_local_branches",
+        "Show Tags": "show_tags",
+        "Show Stats": "show_stats",
+        "Show Date": "show_date",
+        "Show Author": "show_author",
+        "Show Diffs": "show_diffs",
+    }
+
+    BROWSE_LOCKED_VISIBILITY = (
+        "Show Origin",
+        "Show Rebase",
+        "Show Multi-Select",
+    )
+
+    def __init__(self, parent=None, repo_path=None, settings=None,
+                 initial_category=None):
         super().__init__(parent)
+        parent_window = parent
+        self.repo_path = (
+            repo_path if repo_path is not None
+            else getattr(parent_window, "repo_path", None)
+        )
+        self._scope = getattr(parent_window, "settings_scope", "main") or "main"
+        self._browse_mode = bool(
+            getattr(parent_window, "browse_mode", False))
+        if settings is None:
+            from lib.settings_store import tool_settings
+            settings = tool_settings()
+        self._settings = settings
+
+        from lib.preferences import load_preferences
+        self._state = load_preferences(
+            self._settings, scope=self._scope, repo_path=self.repo_path)
+        self._initial_font_family = self._state.font_family
+        self._initial_combo_font = ""
+        self._reset_columns_requested = False
+
         self.setWindowTitle("Preferences")
         self.setModal(True)
         self.resize(860, 610)
@@ -92,8 +131,15 @@ class SettingsDialog(QDialog):
         self._build_repository_page()
         self._build_advanced_page()
 
+        self.signoff_default_checkbox.toggled.connect(
+            self._update_repo_inherit_label)
+        self._populate_controls()
+
         self.sidebar.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.sidebar.setCurrentRow(0)
+        if initial_category in self.CATEGORIES:
+            self.sidebar.setCurrentRow(self.CATEGORIES.index(initial_category))
+        else:
+            self.sidebar.setCurrentRow(0)
 
         button_row = QHBoxLayout()
         button_row.addStretch()
@@ -110,8 +156,8 @@ class SettingsDialog(QDialog):
         self.cancel_btn.setProperty("class", "dialog-btn-secondary")
 
         self.cancel_btn.clicked.connect(self.reject)
-        self.ok_btn.clicked.connect(self.accept)
-        # Apply is intentionally a no-op in this preview scaffold.
+        self.apply_btn.clicked.connect(self._on_apply)
+        self.ok_btn.clicked.connect(self._on_ok)
 
         button_row.addWidget(self.cancel_btn)
         button_row.addWidget(self.apply_btn)
@@ -175,6 +221,141 @@ class SettingsDialog(QDialog):
         return widget
 
     # ------------------------------------------------------------------ #
+    # State / actions
+    # ------------------------------------------------------------------ #
+    def _populate_controls(self):
+        state = self._state
+        self.theme_combo.setCurrentText(
+            "Dark" if state.theme == "dark" else "Light")
+
+        font_family = state.font_family or "Monospace"
+        self.font_combo.setCurrentFont(QFont(font_family, state.font_size))
+        self._initial_combo_font = self.font_combo.currentFont().family()
+        self.font_size_spin.setValue(
+            max(self.font_size_spin.minimum(),
+                min(self.font_size_spin.maximum(), int(state.font_size))))
+
+        for label, key in self.VISIBILITY_KEYS.items():
+            self.visibility_checks[label].setChecked(
+                bool(state.visibility.get(key, False)))
+
+        self.signoff_default_checkbox.setChecked(state.signoff_default)
+        override = state.repo_signoff_override
+        self.repo_inherit_radio.setChecked(override == "inherit")
+        self.repo_signoff_on_radio.setChecked(override == "on")
+        self.repo_signoff_off_radio.setChecked(override == "off")
+        self._update_repo_inherit_label()
+
+        self.auto_check_updates_checkbox.setChecked(state.auto_check_updates)
+
+        self.none_radio.setChecked(state.difftool_mode == "none")
+        self.git_radio.setChecked(state.difftool_mode == "git")
+        self.custom_radio.setChecked(state.difftool_mode == "custom")
+        self.command_edit.setText(state.difftool_command)
+        self.args_edit.setText(state.difftool_args)
+        self._update_difftool_preview()
+
+        if self._browse_mode:
+            for label in self.BROWSE_LOCKED_VISIBILITY:
+                checkbox = self.visibility_checks[label]
+                checkbox.setChecked(False)
+                checkbox.setEnabled(False)
+
+    def _update_repo_inherit_label(self):
+        global_state = "On" if self.signoff_default_checkbox.isChecked() else "Off"
+        self.repo_inherit_radio.setText(
+            f"Use global default (currently {global_state})")
+
+    def _collect_state(self):
+        state = self._state.copy()
+        state.theme = (
+            "dark" if self.theme_combo.currentText() == "Dark" else "light")
+
+        current_family = self.font_combo.currentFont().family()
+        if current_family == self._initial_combo_font:
+            state.font_family = self._initial_font_family
+        else:
+            state.font_family = current_family
+        state.font_size = int(self.font_size_spin.value())
+
+        for label, key in self.VISIBILITY_KEYS.items():
+            state.visibility[key] = self.visibility_checks[label].isChecked()
+
+        state.auto_check_updates = self.auto_check_updates_checkbox.isChecked()
+        state.signoff_default = self.signoff_default_checkbox.isChecked()
+
+        if self.repo_inherit_radio.isChecked():
+            state.repo_signoff_override = "inherit"
+        elif self.repo_signoff_on_radio.isChecked():
+            state.repo_signoff_override = "on"
+        else:
+            state.repo_signoff_override = "off"
+
+        if self.none_radio.isChecked():
+            state.difftool_mode = "none"
+        elif self.git_radio.isChecked():
+            state.difftool_mode = "git"
+        else:
+            state.difftool_mode = "custom"
+        state.difftool_command = self.command_edit.text().strip()
+        state.difftool_args = self.args_edit.text().strip()
+
+        state.reset_column_widths = self._reset_columns_requested
+        return state
+
+    def _validate_state(self, state):
+        if state.difftool_mode == "custom" and not state.difftool_command:
+            self._show_validation_error(
+                "No command", "Please enter a command.")
+            return False
+        if state.difftool_mode == "git":
+            from lib.git_helpers import get_difftool_name
+            if not get_difftool_name(self.repo_path or ""):
+                self._show_validation_error(
+                    "No Git difftool",
+                    "Cannot apply: no Git difftool is configured. Configure "
+                    "one first (git config --global diff.tool <tool>) or "
+                    "switch to custom command.")
+                return False
+        return True
+
+    def _show_validation_error(self, title, text):
+        self.sidebar.setCurrentRow(
+            self.CATEGORIES.index("External Tools"))
+        QMessageBox.warning(self, title, text)
+
+    def _apply_changes(self):
+        state = self._collect_state()
+        if not self._validate_state(state):
+            return False
+
+        from lib.preferences import save_preferences
+        save_preferences(
+            self._settings, state, scope=self._scope,
+            repo_path=self.repo_path)
+
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "apply_preferences"):
+            parent.apply_preferences(state)
+
+        self._state = state.copy()
+        self._state.reset_column_widths = False
+        self._reset_columns_requested = False
+        return True
+
+    def _on_apply(self):
+        self._apply_changes()
+
+    def _on_ok(self):
+        if self._apply_changes():
+            self.accept()
+
+    def _on_reset_columns_clicked(self):
+        self._reset_columns_requested = True
+        self.reset_columns_btn.setToolTip(
+            "Column widths will reset when you click Apply or OK.")
+
+    # ------------------------------------------------------------------ #
     # Appearance
     # ------------------------------------------------------------------ #
     def _build_appearance_page(self):
@@ -234,6 +415,7 @@ class SettingsDialog(QDialog):
         self.reset_columns_btn = QPushButton("Reset Column Widths")
         self.reset_columns_btn.setToolTip(
             "Reset author, stats, and date column widths to defaults.")
+        self.reset_columns_btn.clicked.connect(self._on_reset_columns_clicked)
         reset_row = QHBoxLayout()
         reset_row.addWidget(self.reset_columns_btn)
         reset_row.addStretch()
