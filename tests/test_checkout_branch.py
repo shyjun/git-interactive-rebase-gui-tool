@@ -228,6 +228,141 @@ class TestCheckoutBranchDialogAndFlow(unittest.TestCase):
             host.handle_checkout_branch()
             mock_dlg_cls.assert_not_called()
 
+    def test_handle_checkout_branch_preselected_skips_dialog_and_returns_true(self):
+        from lib.app_window.browse_mixin import BrowseMixin
+
+        host = BrowseMixin()
+        host.repo_path = "/tmp/fake"
+        host._check_not_viewer_mode = MagicMock(return_value=True)
+        host._check_no_unstaged_changes = MagicMock(return_value=True)
+        host._check_staged_changes = MagicMock(return_value=True)
+        host._check_head_unchanged = MagicMock(return_value=True)
+        host.load_history = MagicMock()
+        host._detect_base_async = MagicMock()
+        host.update_rebase_buttons = MagicMock()
+        host.last_head = "old"
+        host.redo_head = "old"
+        host.best_commit_sha = "old"
+        host.consolidated_diff_start_sha = "old"
+        host._load_more_offset = 0
+        host.multi_select_mode = False
+        host.undo_btn = MagicMock()
+        host.redo_btn = MagicMock()
+        host.best_commit_btn = MagicMock()
+
+        with patch(
+            "lib.app_window.browse_mixin.QMessageBox.information"
+        ), patch(
+            "lib.app_window.browse_mixin.get_recent_history_start",
+            return_value="abc123",
+        ), patch(
+            "lib.app_window.browse_mixin.get_full_head_sha",
+            return_value="def456",
+        ), patch(
+            "lib.app_window.browse_mixin.get_head_sha",
+            return_value="def4567",
+        ), patch(
+            "lib.app_window.browse_mixin.checkout_branch",
+            return_value=(True, ""),
+        ) as mock_checkout, patch(
+            "lib.app_window.browse_mixin.branch_exists", return_value=True,
+        ), patch(
+            "lib.app_window.browse_mixin.get_current_branch",
+            side_effect=["main", "feature"],
+        ), patch(
+            "lib.app_window.browse_mixin.rebase_in_progress",
+            return_value=False,
+        ), patch(
+            "lib.app_window.browse_mixin.CheckoutBranchDialog",
+        ) as mock_dlg_cls:
+            result = host.handle_checkout_branch("feature")
+
+        self.assertTrue(result)
+        mock_dlg_cls.assert_not_called()
+        mock_checkout.assert_called_once_with("/tmp/fake", "feature")
+        host.load_history.assert_called_once()
+
+    def test_handle_checkout_branch_blocks_during_rebase(self):
+        from lib.app_window.browse_mixin import BrowseMixin
+
+        host = BrowseMixin()
+        host.repo_path = "/tmp/fake"
+        host._check_not_viewer_mode = MagicMock(return_value=True)
+        host._check_no_unstaged_changes = MagicMock(return_value=True)
+        host._check_staged_changes = MagicMock(return_value=True)
+        host._check_head_unchanged = MagicMock(return_value=True)
+
+        with patch(
+            "lib.app_window.browse_mixin.rebase_in_progress",
+            return_value=True,
+        ), patch(
+            "lib.app_window.browse_mixin.QMessageBox.warning",
+        ) as mock_warn, patch(
+            "lib.app_window.browse_mixin.CheckoutBranchDialog",
+        ) as mock_dlg_cls, patch(
+            "lib.app_window.browse_mixin.checkout_branch",
+        ) as mock_checkout:
+            result = host.handle_checkout_branch("feature")
+
+        self.assertFalse(result)
+        mock_warn.assert_called_once()
+        mock_dlg_cls.assert_not_called()
+        mock_checkout.assert_not_called()
+
+    def test_handle_browse_branch_preselected_skips_dialog(self):
+        from lib.app_window.browse_mixin import BrowseMixin
+
+        class _FakeViewer:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+                self.kwargs = kwargs
+                self.is_dark_theme = True
+                self.shown = False
+                self.flags = None
+
+            def windowFlags(self):
+                return 0
+
+            def setWindowFlags(self, flags):
+                self.flags = flags
+
+            def update_font(self):
+                pass
+
+            def show(self):
+                self.shown = True
+
+        host = BrowseMixin()
+        host.repo_path = "/tmp/fake"
+        host.commit_sha = "abc123"
+        host.app_start_time = 0
+        host.current_font_size = 10
+        host.current_font_family = None
+        host.is_dark_theme = True
+        host.browse_windows = []
+
+        with patch(
+            "lib.app_window.browse_mixin.BrowseBranchDialog",
+        ) as mock_dlg_cls, patch(
+            "lib.app_window.browse_mixin.branch_exists", return_value=True,
+        ), patch(
+            "lib.app_window.browse_mixin.normalize_branch_ref",
+            return_value="refs/heads/feature",
+        ) as mock_normalize, patch(
+            "lib.app_window.browse_mixin._get_app_class",
+            return_value=_FakeViewer,
+        ):
+            result = host.handle_browse_branch(branch_name="feature")
+
+        self.assertTrue(result)
+        mock_dlg_cls.assert_not_called()
+        mock_normalize.assert_called_once_with("/tmp/fake", "feature")
+        self.assertEqual(len(host.browse_windows), 1)
+        viewer = host.browse_windows[0]
+        self.assertEqual(viewer.kwargs["browse_branch"], "refs/heads/feature")
+        self.assertEqual(viewer.kwargs["browse_limit"], 50)
+        self.assertTrue(viewer.shown)
+
 
 if __name__ == "__main__":
     unittest.main()

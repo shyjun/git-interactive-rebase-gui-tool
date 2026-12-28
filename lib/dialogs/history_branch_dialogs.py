@@ -538,9 +538,11 @@ class CreateBranchDialog(QDialog):
 
 
 class BranchesDialog(QDialog):
-    """Lightweight local-branch housekeeping window (rename / delete)."""
+    """Local-branch window: switch/browse, rename, and delete branches."""
 
     changed = Signal()
+    switch_requested = Signal(str)
+    browse_requested = Signal(str)
 
     def __init__(self, repo_path, font_size=10, font_family=None,
                  can_modify=True, parent=None):
@@ -567,8 +569,9 @@ class BranchesDialog(QDialog):
         )
         if not self.can_modify:
             header_text += (
-                "<br><i>Branch changes are disabled in read-only mode or "
-                "while a rebase is in progress.</i>"
+                "<br><i>Rename, delete, and switch are disabled in read-only "
+                "mode or while a rebase is in progress. Browsing remains "
+                "available.</i>"
             )
         self.header = QLabel(header_text)
         self.header.setTextFormat(Qt.RichText)
@@ -646,6 +649,15 @@ class BranchesDialog(QDialog):
         self.refresh_btn = QPushButton("Refresh")
         self.refresh_btn.setToolTip("Reload the local branch list.")
         self.refresh_btn.clicked.connect(self.refresh)
+        self.switch_btn = QPushButton("Switch to")
+        self.switch_btn.setToolTip(
+            "Switch to the selected local branch. Uses the normal checkout "
+            "safety checks and clears undo/redo history for the old branch.")
+        self.switch_btn.clicked.connect(self._on_switch)
+        self.browse_btn = QPushButton("Browse branch")
+        self.browse_btn.setToolTip(
+            "Open the selected branch in a read-only history window.")
+        self.browse_btn.clicked.connect(self._on_browse)
         self.rename_btn = QPushButton("Rename…")
         self.rename_btn.setToolTip("Rename the selected local branch.")
         self.rename_btn.clicked.connect(self._on_rename)
@@ -657,12 +669,16 @@ class BranchesDialog(QDialog):
         close_btn = QPushButton("Close")
         close_btn.clicked.connect(self.reject)
         btn_row.addWidget(self.refresh_btn)
+        btn_row.addWidget(self.switch_btn)
+        btn_row.addWidget(self.browse_btn)
         btn_row.addStretch()
         btn_row.addWidget(self.rename_btn)
         btn_row.addWidget(self.delete_btn)
         btn_row.addWidget(close_btn)
         layout.addLayout(btn_row)
 
+        self.switch_btn.setEnabled(False)
+        self.browse_btn.setEnabled(False)
         self.rename_btn.setEnabled(False)
         self.delete_btn.setEnabled(False)
 
@@ -724,10 +740,24 @@ class BranchesDialog(QDialog):
 
     def _update_buttons(self, *_args):
         selected = self.selected_branch
-        self.rename_btn.setEnabled(self.can_modify and selected is not None)
+        has_selected = selected is not None
+        self.switch_btn.setEnabled(
+            self.can_modify and has_selected and not selected["is_current"])
+        self.browse_btn.setEnabled(has_selected)
+        self.rename_btn.setEnabled(self.can_modify and has_selected)
         self.delete_btn.setEnabled(
-            self.can_modify and selected is not None
-            and not selected["is_current"])
+            self.can_modify and has_selected and not selected["is_current"])
+
+    def _on_switch(self):
+        selected = self.selected_branch
+        if not self.can_modify or not selected or selected["is_current"]:
+            return
+        self.switch_requested.emit(selected["name"])
+
+    def _on_browse(self):
+        selected = self.selected_branch
+        if selected:
+            self.browse_requested.emit(selected["name"])
 
     def _on_rename(self):
         selected = self.selected_branch

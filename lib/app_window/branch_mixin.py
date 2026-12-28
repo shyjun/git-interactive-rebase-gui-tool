@@ -4,7 +4,7 @@ from lib.app_window.helpers import _log
 
 
 class BranchMixin:
-    """Open the lightweight local-branch housekeeping window."""
+    """Open the local-branch window (switch/browse, rename, delete)."""
 
     def handle_branches(self):
         can_modify = (
@@ -24,5 +24,19 @@ class BranchMixin:
             self.load_history()
             self.update_window_title()
 
+        def _on_switch_requested(branch_name):
+            _log(f"[branches] Switching to branch '{branch_name}'")
+            if self.handle_checkout_branch(branch_name=branch_name):
+                dialog.accept()
+
+        def _on_browse_requested(branch_name):
+            _log(f"[branches] Browsing branch '{branch_name}'")
+            # Close the modal Branches window first so the read-only viewer
+            # opens unblocked and can actually be interacted with.
+            dialog.accept()
+            self.handle_browse_branch(branch_name=branch_name)
+
         dialog.changed.connect(_on_changed)
+        dialog.switch_requested.connect(_on_switch_requested)
+        dialog.browse_requested.connect(_on_browse_requested)
         dialog.exec()
