@@ -71,3 +71,16 @@ class TestSettingsDialogPreview(unittest.TestCase):
         self.assertFalse(fresh.visibility_checks["Show Origin"].isChecked())
         self.assertFalse(fresh.signoff_default_checkbox.isChecked())
         self.assertEqual(fresh.theme_combo.currentText(), "Light")
+
+    def test_difftool_custom_fields_toggle_locally(self):
+        self.assertTrue(self.dlg.none_radio.isChecked())
+        self.assertFalse(self.dlg.command_edit.isEnabled())
+        self.assertFalse(self.dlg.args_edit.isEnabled())
+
+        self.dlg.custom_radio.setChecked(True)
+        self.assertTrue(self.dlg.command_edit.isEnabled())
+        self.assertTrue(self.dlg.args_edit.isEnabled())
+
+        self.dlg.none_radio.setChecked(True)
+        self.assertFalse(self.dlg.command_edit.isEnabled())
+        self.assertFalse(self.dlg.args_edit.isEnabled())
