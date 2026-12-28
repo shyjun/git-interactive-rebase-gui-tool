@@ -820,6 +820,8 @@ Stage *parts* of a file — perfect when one file contains mixed edits (feature 
 
 Cancelling at any point stages nothing, and a failed staging/commit resets the index so nothing is half-committed. Complements [Refine Changes in File](#18-refine-changes-in-file): refine mixed changes out of past commits, and use `git add -p` to keep future commits clean from the start.
 
+> **Sign off note:** Commit, amend, and rephrase message dialogs include an unchecked **Sign off** checkbox that adds a `Signed-off-by: Name <email>` trailer (the same result as `git commit -s`) using the repository's `user.name` and `user.email`. It is unchecked by default; if the Git identity is not configured, the checkbox is disabled with a message. Existing `Signed-off-by` trailers are preserved and Git does not duplicate the same signer. This covers commit/amend, rephrase, staged and selective commits, hunk commits, untracked-file commits, bulk commit/amend, rename/move, remove-file, and submodule pointer commits; other history rewrites such as refine/move-hunk, split, squash, cherry-pick, and revert are unchanged.
+
 > **Submodule note:** **Bulk Commit** and **Amend** now commit exactly the file list they show — a submodule pointer change is never silently swept in. Commit pointer changes deliberately via **Repo → Submodules…** (see [Submodule Manager](#57-submodule-manager)). Discard, stash, and the selective-commit flows were already pathspec-based and unaffected.
 
 ---
@@ -1260,6 +1262,8 @@ Features:
 - **Unstage Selected** — unstage only checked files
 - **Cancel** — close without changes
 
+The commit/amend message dialogs include the optional **Sign off** checkbox described in [Uncommitted Changes Handling](#19-uncommitted-changes-handling).
+
 ---
 
 ## 47. Add Untracked Files Dialog
@@ -1275,7 +1279,7 @@ Features:
 - **Add/Stage Selected Files** — stage only the checked files (`git add`)
 - **Cancel** — close without changes
 
-Select files and click **Add/Stage Selected Files** to run `git add` on them, **git commit selected files** to stage and commit just the checked files with a new message, or **git commit --amend selected files** to stage and amend them into the HEAD commit (message editable). The two commit buttons are disabled until at least one file is checked, and changes already staged in other files are never swept into the commit or the amend. Committing or amending saves undo state, so **Undo** (`Ctrl+Z`) reverses them. If unstaged changes exist in tracked files, the tool warns and blocks this operation.
+Select files and click **Add/Stage Selected Files** to run `git add` on them, **git commit selected files** to stage and commit just the checked files with a new message, or **git commit --amend selected files** to stage and amend them into the HEAD commit (message editable). The commit/amend message dialogs include the optional **Sign off** checkbox described in [Uncommitted Changes Handling](#19-uncommitted-changes-handling). The two commit buttons are disabled until at least one file is checked, and changes already staged in other files are never swept into the commit or the amend. Committing or amending saves undo state, so **Undo** (`Ctrl+Z`) reverses them. If unstaged changes exist in tracked files, the tool warns and blocks this operation.
 
 ---
 
