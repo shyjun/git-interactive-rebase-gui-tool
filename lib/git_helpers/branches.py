@@ -227,6 +227,71 @@ def branch_exists(repo_path, branch_name):
         return False
 
 
+def validate_branch_name(repo_path, branch_name):
+    """Validate a new local branch name.
+
+    Returns ``(ok, error_message)``.  Uses Git's own ref-format rules so
+    names are checked identically to ``git branch``.
+    """
+    name = (branch_name or "").strip()
+    if not name:
+        return False, "Branch name cannot be empty."
+    if name.startswith("-"):
+        return False, f"Invalid branch name '{name}'."
+    try:
+        result = subprocess.run(
+            ["git", "check-ref-format", "--branch", name],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+    except Exception as exc:
+        return False, str(exc)
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        return False, detail or f"Invalid branch name '{name}'."
+    return True, ""
+
+
+def local_branch_exists(repo_path, branch_name):
+    """Return True when a local branch ref exists (ignores remote branches)."""
+    if not branch_name:
+        return False
+    try:
+        result = subprocess.run(
+            ["git", "show-ref", "--verify", "--quiet",
+             f"refs/heads/{branch_name}"],
+            cwd=repo_path, capture_output=True,
+        )
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
+def create_branch(repo_path, branch_name, start_point):
+    """Create a local branch at *start_point* without checking it out.
+
+    Returns ``(ok, error_message)``.
+    """
+    name = (branch_name or "").strip()
+    ok, error = validate_branch_name(repo_path, name)
+    if not ok:
+        return False, error
+    if local_branch_exists(repo_path, name):
+        return False, f"Branch '{name}' already exists."
+    try:
+        result = subprocess.run(
+            ["git", "branch", name, start_point],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode == 0:
+            return True, ""
+        detail = (result.stderr or result.stdout or "").strip()
+        return False, detail or f"git branch exited with code {result.returncode}"
+    except Exception as exc:
+        return False, str(exc)
+
+
 def normalize_branch_ref(repo_path, branch_name):
     """Converts a user-typed branch name into a ref that ``git log`` accepts.
 

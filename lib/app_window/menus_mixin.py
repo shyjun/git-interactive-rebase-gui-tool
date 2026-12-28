@@ -539,6 +539,9 @@ class MenusMixin:
         create_patch_action.setToolTip("Save this commit as a patch file (re-appliable via Repo → Apply Patch…).")
         tag_action = QAction("Tag", self)
         tag_action.setToolTip("Create a git tag (lightweight or annotated) on this commit.")
+        create_branch_action = QAction("Create Branch Here…", self)
+        create_branch_action.setToolTip(
+            "Create a local branch at this commit without switching to it.")
         reset_action = QAction(f"Reset Hard to {sha}", self)
         reset_here_action = QAction("Reset HEAD to Here (Keep Changes as Unstaged)", self)
         set_best_action = QAction("set as BEST_COMMITID", self)
@@ -587,6 +590,8 @@ class MenusMixin:
         view_action.triggered.connect(lambda: self.view_commit(item))
         create_patch_action.triggered.connect(lambda: self.handle_create_patch(item))
         tag_action.triggered.connect(lambda: self.handle_tag_commit(item))
+        create_branch_action.triggered.connect(
+            lambda: self.handle_create_branch_at_commit(item))
         reset_action.triggered.connect(lambda: self.handle_reset(item))
         reset_here_action.triggered.connect(lambda: self.handle_reset_to_here(item))
         set_best_action.triggered.connect(lambda: self.handle_set_best_commit(item))
@@ -605,6 +610,7 @@ class MenusMixin:
                 merge_view_action.setEnabled(False)
             create_patch_action.setEnabled(False)
             tag_action.setEnabled(False)
+            create_branch_action.setEnabled(False)
             reset_action.setEnabled(False)
             reset_here_action.setEnabled(False)
             set_best_action.setEnabled(False)
@@ -784,6 +790,8 @@ class MenusMixin:
         menu.addAction(copy_sha_action)
         menu.addAction(copy_msg_action)
         menu.addAction(copy_sha_msg_action)
+        menu.addSeparator()
+        menu.addAction(create_branch_action)
         menu.exec(self.list_widget.mapToGlobal(position))
 
     def handle_move_info(self, item):
