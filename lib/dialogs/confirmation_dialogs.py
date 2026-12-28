@@ -24,6 +24,10 @@ from PySide6.QtCore import (
 from lib.app_window.helpers import mono_font, _log
 
 from .diff_viewer_dialog import DiffViewerDialog
+from .commit_message_dialogs import (
+    is_signoff_checkbox_checked,
+    make_signoff_checkbox,
+)
 
 
 class DropDialog(DiffViewerDialog):
@@ -176,12 +180,13 @@ class RevertCommitDialog(QDialog):
 
 class SquashDialog(QDialog):
     """Dialog for choosing and editing commit message during squash."""
-    def __init__(self, sha1, msg1, sha2, msg2, font_size=10, font_family=None, parent=None, default_radio=1):
+    def __init__(self, sha1, msg1, sha2, msg2, font_size=10, font_family=None, parent=None, default_radio=1, repo_path=None, signoff_default=None):
         super().__init__(parent)
         self.setWindowTitle("Interactive Squash")
         self.setMinimumSize(600, 400)
         self.font_size = font_size
         self.font_family = font_family
+        self.repo_path = repo_path
 
         self.msg1 = msg1
         self.msg2 = msg2
@@ -203,6 +208,10 @@ class SquashDialog(QDialog):
         self.editor.setAcceptRichText(False)
         self.editor.setFont(mono_font(self.font_size, family=self.font_family))
         layout.addWidget(self.editor)
+
+        self.signoff_checkbox = make_signoff_checkbox(
+            repo_path, signoff_default, self)
+        layout.addWidget(self.signoff_checkbox)
 
         # Connections
         self.radio1.toggled.connect(self.on_radio_toggled)
@@ -244,13 +253,19 @@ class SquashDialog(QDialog):
     def get_message(self):
         return self.editor.toPlainText().strip()
 
+    def is_signoff_checked(self):
+        return is_signoff_checkbox_checked(self.signoff_checkbox)
+
+    def get_signoff(self):
+        return self.is_signoff_checked()
+
     def on_text_changed(self):
         self.proceed_btn.setEnabled(bool(self.editor.toPlainText().strip()))
 
 
 class MultiSquashDialog(QDialog):
     """Dialog for squashing N commits — shows one radio per commit for message selection."""
-    def __init__(self, sha_msg_pairs, font_size=10, font_family=None, parent=None):
+    def __init__(self, sha_msg_pairs, font_size=10, font_family=None, parent=None, repo_path=None, signoff_default=None):
         """
         sha_msg_pairs: list of (sha, full_commit_message) in newest→oldest order
         """
@@ -259,6 +274,7 @@ class MultiSquashDialog(QDialog):
         self.setMinimumSize(680, 480)
         self.sha_msg_pairs = sha_msg_pairs
         self.font_family = font_family
+        self.repo_path = repo_path
 
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(
@@ -310,6 +326,10 @@ class MultiSquashDialog(QDialog):
 
         layout.addWidget(self.splitter)
 
+        self.signoff_checkbox = make_signoff_checkbox(
+            repo_path, signoff_default, self)
+        layout.addWidget(self.signoff_checkbox)
+
         # Wire radio toggling to update editor
         for i, radio in enumerate(self.radios):
             radio.toggled.connect(lambda checked, idx=i: self._on_radio(checked, idx))
@@ -340,6 +360,12 @@ class MultiSquashDialog(QDialog):
 
     def get_message(self):
         return self.editor.toPlainText().strip()
+
+    def is_signoff_checked(self):
+        return is_signoff_checkbox_checked(self.signoff_checkbox)
+
+    def get_signoff(self):
+        return self.is_signoff_checked()
 
     def on_text_changed(self):
         self.proceed_btn.setEnabled(bool(self.editor.toPlainText().strip()))
