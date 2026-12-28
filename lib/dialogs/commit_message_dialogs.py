@@ -16,6 +16,35 @@ from lib.git_helpers import get_signoff_identity
 from lib.preferences import resolve_signoff_default
 
 
+def make_signoff_checkbox(repo_path=None, signoff_default=None, parent=None):
+    """Build a sign-off checkbox using the repo identity and saved defaults."""
+    identity = get_signoff_identity(repo_path) if repo_path else None
+    checkbox = QCheckBox(parent)
+    if identity:
+        checkbox.setText(f"Sign off (Signed-off-by: {identity})")
+        checkbox.setToolTip(f"Add the trailer: Signed-off-by: {identity}")
+        if signoff_default is None:
+            from lib.settings_store import tool_settings
+            signoff_default = resolve_signoff_default(
+                tool_settings(), repo_path)
+        checkbox.setChecked(bool(signoff_default))
+    else:
+        checkbox.setText(
+            "Sign off (configure git user.name and user.email first)")
+        checkbox.setEnabled(False)
+        checkbox.setToolTip(
+            "Git identity is not configured for this repository.")
+    return checkbox
+
+
+def is_signoff_checkbox_checked(checkbox):
+    return bool(
+        checkbox is not None
+        and checkbox.isEnabled()
+        and checkbox.isChecked()
+    )
+
+
 class NewCommitMessageDialog(QDialog):
     """Dialog for entering a new commit message (e.g. during Move Hunks)."""
     def __init__(self, title, label_text, default_message="", font_size=10,
@@ -41,24 +70,8 @@ class NewCommitMessageDialog(QDialog):
 
         self.signoff_checkbox = None
         if show_signoff:
-            identity = get_signoff_identity(repo_path) if repo_path else None
-            self.signoff_checkbox = QCheckBox()
-            if identity:
-                self.signoff_checkbox.setText(
-                    f"Sign off (Signed-off-by: {identity})")
-                self.signoff_checkbox.setToolTip(
-                    f"Add the trailer: Signed-off-by: {identity}")
-                if signoff_default is None:
-                    from lib.settings_store import tool_settings
-                    signoff_default = resolve_signoff_default(
-                        tool_settings(), repo_path)
-                self.signoff_checkbox.setChecked(bool(signoff_default))
-            else:
-                self.signoff_checkbox.setText(
-                    "Sign off (configure git user.name and user.email first)")
-                self.signoff_checkbox.setEnabled(False)
-                self.signoff_checkbox.setToolTip(
-                    "Git identity is not configured for this repository.")
+            self.signoff_checkbox = make_signoff_checkbox(
+                repo_path, signoff_default, self)
             layout.addWidget(self.signoff_checkbox)
 
         btn_layout = QHBoxLayout()
@@ -88,11 +101,7 @@ class NewCommitMessageDialog(QDialog):
         return self.message_edit.toPlainText().strip()
 
     def is_signoff_checked(self):
-        return bool(
-            self.signoff_checkbox is not None
-            and self.signoff_checkbox.isEnabled()
-            and self.signoff_checkbox.isChecked()
-        )
+        return is_signoff_checkbox_checked(self.signoff_checkbox)
 
     def get_signoff(self):
         return self.is_signoff_checked()
