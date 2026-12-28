@@ -289,5 +289,227 @@ class TestCreateBranchHandler(BranchRepoFixture):
         self.assertNotIn("menu.addAction(", between)
 
 
+@unittest.skipUnless(HAS_PYSIDE, "PySide6 not available")
+class TestBranchesDialog(BranchRepoFixture):
+    @classmethod
+    def setUpClass(cls):
+        if not QApplication.instance():
+            cls.app = QApplication([])
+
+    def _row_for(self, dlg, name):
+        return [b["name"] for b in dlg.branches].index(name)
+
+    def test_dialog_lists_local_branches_and_guards_current_delete(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "zeta", self.base_sha)
+        _git(self.repo, "branch", "alpha", self.root_sha)
+        dlg = BranchesDialog(self.repo)
+        self.addCleanup(dlg.deleteLater)
+        self.assertEqual(
+            [b["name"] for b in dlg.branches], ["main", "alpha", "zeta"])
+        self.assertEqual(dlg.table.rowCount(), 3)
+        self.assertEqual(dlg.table.item(0, 1).text(), "main")
+        self.assertEqual(dlg.table.item(0, 0).text(), "●")
+        self.assertEqual(dlg.table.item(1, 0).text(), "")
+        self.assertEqual(dlg.selected_branch["name"], "main")
+        self.assertTrue(dlg.rename_btn.isEnabled())
+        self.assertFalse(dlg.delete_btn.isEnabled())
+
+        dlg.table.selectRow(self._row_for(dlg, "alpha"))
+        self.assertTrue(dlg.delete_btn.isEnabled())
+        self.assertTrue(dlg.rename_btn.isEnabled())
+
+    def test_dialog_renames_non_current_and_current_branch(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "topic", self.root_sha)
+        dlg = BranchesDialog(self.repo)
+        self.addCleanup(dlg.deleteLater)
+        changes = []
+        dlg.changed.connect(lambda: changes.append(1))
+
+        dlg.table.selectRow(self._row_for(dlg, "topic"))
+        with mock.patch(
+            "lib.dialogs.history_branch_dialogs.QInputDialog.getText",
+            return_value=("renamed/topic", True),
+        ):
+            dlg.rename_btn.click()
+        self.assertEqual(self._branch_sha("renamed/topic"), self.root_sha)
+        self.assertEqual(dlg.selected_branch["name"], "renamed/topic")
+        self.assertEqual(len(changes), 1)
+
+        dlg.table.selectRow(self._row_for(dlg, "main"))
+        with mock.patch(
+            "lib.dialogs.history_branch_dialogs.QInputDialog.getText",
+            return_value=("trunk", True),
+        ):
+            dlg.rename_btn.click()
+        self.assertEqual(self._current_branch(), "trunk")
+        self.assertEqual(dlg.branches[0]["name"], "trunk")
+        self.assertTrue(dlg.branches[0]["is_current"])
+        self.assertEqual(len(changes), 2)
+
+    def test_dialog_rename_keeps_prompting_on_invalid_or_duplicate_name(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "existing", self.base_sha)
+        dlg = BranchesDialog(self.repo)
+        self.addCleanup(dlg.deleteLater)
+        dlg.table.selectRow(self._row_for(dlg, "main"))
+        with mock.patch(
+            "lib.dialogs.history_branch_dialogs.QInputDialog.getText",
+            side_effect=[
+                ("", True),
+                ("bad name", True),
+                ("existing", True),
+                ("trunk", True),
+            ],
+        ), mock.patch(
+            "lib.dialogs.history_branch_dialogs.QMessageBox.warning"
+        ) as mock_warn:
+            dlg.rename_btn.click()
+        self.assertEqual(mock_warn.call_count, 3)
+        self.assertEqual(self._current_branch(), "trunk")
+
+    def test_dialog_deletes_merged_branch_and_refreshes(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "topic", self.root_sha)
+        dlg = BranchesDialog(self.repo)
+        self.addCleanup(dlg.deleteLater)
+        changes = []
+        dlg.changed.connect(lambda: changes.append(1))
+        dlg.table.selectRow(self._row_for(dlg, "topic"))
+        with mock.patch(
+            "lib.dialogs.history_branch_dialogs.QMessageBox.question",
+            return_value=__import__("PySide6.QtWidgets", fromlist=["QMessageBox"]).QMessageBox.Yes,
+        ):
+            dlg.delete_btn.click()
+        with self.assertRaises(subprocess.CalledProcessError):
+            _git(self.repo, "rev-parse", "--verify", "refs/heads/topic")
+        self.assertEqual(len(changes), 1)
+        self.assertEqual(dlg.selected_branch["name"], "main")
+
+    def test_dialog_unmerged_delete_needs_explicit_force_confirmation(self):
+        from PySide6.QtWidgets import QMessageBox
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "checkout", "-qb", "unmerged")
+        self._commit("unmerged.txt", "Unmerged")
+        _git(self.repo, "checkout", "-q", "main")
+        dlg = BranchesDialog(self.repo)
+        self.addCleanup(dlg.deleteLater)
+        changes = []
+        dlg.changed.connect(lambda: changes.append(1))
+        dlg.table.selectRow(self._row_for(dlg, "unmerged"))
+        with mock.patch(
+            "lib.dialogs.history_branch_dialogs.QMessageBox.question",
+            return_value=QMessageBox.Yes,
+        ), mock.patch(
+            "lib.dialogs.history_branch_dialogs.QMessageBox.warning",
+            side_effect=[QMessageBox.No, QMessageBox.Yes],
+        ) as mock_warn:
+            dlg.delete_btn.click()
+            self.assertTrue(self._branch_sha("unmerged"))
+            self.assertEqual(len(changes), 0)
+            dlg.delete_btn.click()
+        self.assertEqual(mock_warn.call_count, 2)
+        self.assertEqual(len(changes), 1)
+        with self.assertRaises(subprocess.CalledProcessError):
+            _git(self.repo, "rev-parse", "--verify", "refs/heads/unmerged")
+
+    def test_dialog_read_only_disables_actions(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "topic", self.root_sha)
+        dlg = BranchesDialog(self.repo, can_modify=False)
+        self.addCleanup(dlg.deleteLater)
+        dlg.table.selectRow(self._row_for(dlg, "topic"))
+        self.assertFalse(dlg.rename_btn.isEnabled())
+        self.assertFalse(dlg.delete_btn.isEnabled())
+        self.assertIn("disabled", dlg.header.text().lower())
+
+
+@unittest.skipUnless(HAS_PYSIDE, "PySide6 not available")
+class TestBranchWindowHandler(BranchRepoFixture):
+    @classmethod
+    def setUpClass(cls):
+        if not QApplication.instance():
+            cls.app = QApplication([])
+
+    def _host(self, viewer_mode=False):
+        from lib.app_window.branch_mixin import BranchMixin
+
+        host = BranchMixin()
+        host.repo_path = self.repo
+        host.viewer_mode = viewer_mode
+        host.current_font_size = 10
+        host.current_font_family = None
+        host.load_history = mock.MagicMock()
+        host.update_window_title = mock.MagicMock()
+        return host
+
+    def test_handler_opens_window_and_refreshes_on_change(self):
+        created = []
+
+        class _FakeDialog:
+            def __init__(self, *args, **kwargs):
+                self.args = args
+                self.kwargs = kwargs
+                self.changed = mock.MagicMock()
+                created.append(self)
+
+            def exec(self):
+                return 0
+
+        host = self._host()
+        with mock.patch(
+            "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
+        ), mock.patch(
+            "lib.app_window.branch_mixin.rebase_in_progress",
+            return_value=False,
+        ):
+            host.handle_branches()
+        dlg = created[0]
+        self.assertEqual(dlg.args[0], self.repo)
+        self.assertTrue(dlg.kwargs["can_modify"])
+        self.assertIs(dlg.kwargs["parent"], host)
+        callback = dlg.changed.connect.call_args[0][0]
+        callback()
+        host.load_history.assert_called_once()
+        host.update_window_title.assert_called_once()
+
+    def test_handler_disables_modify_in_viewer_mode_or_during_rebase(self):
+        created = []
+
+        class _FakeDialog:
+            def __init__(self, *args, **kwargs):
+                self.kwargs = kwargs
+                self.changed = mock.MagicMock()
+                created.append(self)
+
+            def exec(self):
+                return 0
+
+        with mock.patch(
+            "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
+        ), mock.patch(
+            "lib.app_window.branch_mixin.rebase_in_progress",
+            return_value=False,
+        ):
+            self._host(viewer_mode=True).handle_branches()
+        self.assertFalse(created[-1].kwargs["can_modify"])
+
+        with mock.patch(
+            "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
+        ), mock.patch(
+            "lib.app_window.branch_mixin.rebase_in_progress",
+            return_value=True,
+        ):
+            self._host(viewer_mode=False).handle_branches()
+        self.assertFalse(created[-1].kwargs["can_modify"])
+
+
 if __name__ == "__main__":
     unittest.main()

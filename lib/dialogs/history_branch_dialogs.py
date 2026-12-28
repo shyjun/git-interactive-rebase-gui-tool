@@ -14,25 +14,33 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
     QPushButton,
     QRadioButton,
     QSpinBox,
+    QTableWidget,
+    QTableWidgetItem,
     QTextEdit,
     QVBoxLayout,
     QWidget,
 )
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 
 from lib.git_helpers import (
     commit_exists,
+    delete_branch,
     get_branch_names,
     get_current_branch,
+    list_local_branches,
     local_branch_exists,
+    rename_branch,
     validate_branch_name,
 )
+from lib.app_window.helpers import mono_font
 from lib.utils import get_theme_colors
 
 
@@ -527,6 +535,272 @@ class CreateBranchDialog(QDialog):
             self._show_error(error)
             return
         self.accept()
+
+
+class BranchesDialog(QDialog):
+    """Lightweight local-branch housekeeping window (rename / delete)."""
+
+    changed = Signal()
+
+    def __init__(self, repo_path, font_size=10, font_family=None,
+                 can_modify=True, parent=None):
+        super().__init__(parent)
+        self.repo_path = repo_path
+        self.font_size = font_size
+        self.font_family = font_family
+        self.can_modify = can_modify
+        self.branches = []
+        self._is_dark = getattr(parent, "is_dark_theme", True)
+        self.setWindowTitle("Branches")
+        self.setMinimumSize(760, 360)
+        self._build_ui()
+        self.refresh()
+
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 12, 12, 12)
+        layout.setSpacing(8)
+
+        header_text = (
+            "Local branches in this repository. Select a branch to rename "
+            "or delete. The current branch cannot be deleted."
+        )
+        if not self.can_modify:
+            header_text += (
+                "<br><i>Branch changes are disabled in read-only mode or "
+                "while a rebase is in progress.</i>"
+            )
+        self.header = QLabel(header_text)
+        self.header.setTextFormat(Qt.RichText)
+        self.header.setWordWrap(True)
+        layout.addWidget(self.header)
+
+        self.table = QTableWidget(0, 4)
+        self.table.setHorizontalHeaderLabels(
+            ["Current", "Branch", "Tip SHA", "Subject"])
+        self.table.setFont(mono_font(self.font_size, family=self.font_family))
+        if self._is_dark:
+            self.table.setStyleSheet("""
+                QTableWidget {
+                    background-color: #252526;
+                    border: 1px solid #3c3c3c;
+                    border-radius: 8px;
+                    color: #cccccc;
+                    gridline-color: #333333;
+                }
+                QHeaderView::section:hover {
+                    background-color: #2d2d30;
+                }
+                QTableWidget::item { border-bottom: 1px solid #333333; }
+                QHeaderView::section {
+                    background-color: #252526;
+                    color: #cccccc;
+                    border: none;
+                    border-right: 1px solid #5a5a5a;
+                    border-bottom: 1px solid #3c3c3c;
+                    padding: 4px;
+                }
+            """)
+        else:
+            self.table.setStyleSheet("""
+                QTableWidget {
+                    background-color: #ffffff;
+                    border: 1px solid #ddd;
+                    border-radius: 8px;
+                    color: #333333;
+                    gridline-color: #eeeeee;
+                }
+                QHeaderView::section:hover {
+                    background-color: #f0f0f0;
+                }
+                QTableWidget::item { border-bottom: 1px solid #eeeeee; }
+                QHeaderView::section {
+                    background-color: #ffffff;
+                    color: #333333;
+                    border: none;
+                    border-right: 1px solid #c0c0c0;
+                    border-bottom: 1px solid #dddddd;
+                    padding: 4px;
+                }
+            """)
+        self.table.setShowGrid(False)
+        self.table.setSelectionBehavior(QTableWidget.SelectRows)
+        self.table.setSelectionMode(QTableWidget.SingleSelection)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(QHeaderView.Interactive)
+        header.setStretchLastSection(True)
+        self.table.setColumnWidth(0, 70)
+        self.table.setColumnWidth(1, 220)
+        self.table.setColumnWidth(2, 100)
+        self.table.itemSelectionChanged.connect(self._update_buttons)
+        layout.addWidget(self.table)
+
+        self.empty_label = QLabel("No local branches found.")
+        self.empty_label.setAlignment(Qt.AlignCenter)
+        self.empty_label.hide()
+        layout.addWidget(self.empty_label)
+
+        btn_row = QHBoxLayout()
+        btn_row.setSpacing(6)
+        self.refresh_btn = QPushButton("Refresh")
+        self.refresh_btn.setToolTip("Reload the local branch list.")
+        self.refresh_btn.clicked.connect(self.refresh)
+        self.rename_btn = QPushButton("Rename…")
+        self.rename_btn.setToolTip("Rename the selected local branch.")
+        self.rename_btn.clicked.connect(self._on_rename)
+        self.delete_btn = QPushButton("Delete Branch")
+        self.delete_btn.setToolTip(
+            "Delete the selected local branch. The current branch cannot "
+            "be deleted.")
+        self.delete_btn.clicked.connect(self._on_delete)
+        close_btn = QPushButton("Close")
+        close_btn.clicked.connect(self.reject)
+        btn_row.addWidget(self.refresh_btn)
+        btn_row.addStretch()
+        btn_row.addWidget(self.rename_btn)
+        btn_row.addWidget(self.delete_btn)
+        btn_row.addWidget(close_btn)
+        layout.addLayout(btn_row)
+
+        self.rename_btn.setEnabled(False)
+        self.delete_btn.setEnabled(False)
+
+    def _selected_name(self):
+        selected = self.selected_branch
+        return selected["name"] if selected else None
+
+    @property
+    def selected_branch(self):
+        if not self.branches:
+            return None
+        rows = self.table.selectionModel().selectedRows()
+        if not rows:
+            return None
+        row = rows[0].row()
+        if 0 <= row < len(self.branches):
+            return self.branches[row]
+        return None
+
+    def _select_branch(self, name):
+        for row, branch in enumerate(self.branches):
+            if branch["name"] == name:
+                self.table.selectRow(row)
+                return True
+        return False
+
+    def refresh(self, select_name=None):
+        previous = select_name if select_name is not None else self._selected_name()
+        self.branches = list_local_branches(self.repo_path)
+        self.table.blockSignals(True)
+        try:
+            self.table.setRowCount(len(self.branches))
+            for row, branch in enumerate(self.branches):
+                values = [
+                    "●" if branch["is_current"] else "",
+                    branch["name"],
+                    branch["sha"],
+                    branch["subject"],
+                ]
+                for col, value in enumerate(values):
+                    item = QTableWidgetItem(value)
+                    item.setFlags(item.flags() & ~Qt.ItemIsEditable)
+                    if col == 0:
+                        item.setTextAlignment(Qt.AlignCenter)
+                    self.table.setItem(row, col, item)
+        finally:
+            self.table.blockSignals(False)
+        has_branches = bool(self.branches)
+        self.table.setVisible(has_branches)
+        self.empty_label.setVisible(not has_branches)
+        self.table.clearSelection()
+        target = previous
+        if target is None or not any(
+                b["name"] == target for b in self.branches):
+            target = self.branches[0]["name"] if self.branches else None
+        if target is not None:
+            self._select_branch(target)
+        self._update_buttons()
+
+    def _update_buttons(self, *_args):
+        selected = self.selected_branch
+        self.rename_btn.setEnabled(self.can_modify and selected is not None)
+        self.delete_btn.setEnabled(
+            self.can_modify and selected is not None
+            and not selected["is_current"])
+
+    def _on_rename(self):
+        selected = self.selected_branch
+        if not selected:
+            return
+        old_name = selected["name"]
+        new_name = old_name
+        while True:
+            text, ok = QInputDialog.getText(
+                self, "Rename Branch",
+                f"Rename local branch '{old_name}' to:", text=new_name)
+            if not ok:
+                return
+            new_name = text.strip()
+            valid, error = validate_branch_name(self.repo_path, new_name)
+            if not valid:
+                QMessageBox.warning(self, "Rename Branch", error)
+                continue
+            if new_name == old_name:
+                QMessageBox.warning(
+                    self, "Rename Branch",
+                    "New branch name must be different from the current name.")
+                continue
+            if local_branch_exists(self.repo_path, new_name):
+                QMessageBox.warning(
+                    self, "Rename Branch",
+                    f"Branch '{new_name}' already exists.")
+                continue
+            break
+        ok, error = rename_branch(self.repo_path, old_name, new_name)
+        if not ok:
+            QMessageBox.critical(
+                self, "Rename Branch Failed",
+                f"Could not rename branch '{old_name}'.\n\n{error}")
+            return
+        self.refresh(select_name=new_name)
+        self.changed.emit()
+
+    def _on_delete(self):
+        selected = self.selected_branch
+        if not selected or selected["is_current"]:
+            return
+        name = selected["name"]
+        sha = selected["sha"]
+        answer = QMessageBox.question(
+            self, "Delete Branch",
+            f"Delete local branch '{name}' at {sha}?\n\n"
+            "This cannot be undone.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if answer != QMessageBox.Yes:
+            return
+        ok, error = delete_branch(self.repo_path, name)
+        if not ok:
+            lower = error.lower()
+            if "not fully merged" in lower or "not merged" in lower:
+                answer = QMessageBox.warning(
+                    self, "Force Delete Branch",
+                    f"Branch '{name}' is not fully merged.\n\n"
+                    "Force delete it? This can discard unmerged commits.",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+                )
+                if answer != QMessageBox.Yes:
+                    return
+                ok, error = delete_branch(
+                    self.repo_path, name, force=True)
+            if not ok:
+                QMessageBox.critical(
+                    self, "Delete Branch Failed",
+                    f"Could not delete branch '{name}'.\n\n{error}")
+                return
+        self.refresh()
+        self.changed.emit()
 
 
 class TagCommitDialog(QDialog):

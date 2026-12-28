@@ -11,6 +11,7 @@ from lib.app_window.update_mixin import UpdateMixin
 from lib.app_window.reset_mixin import ResetMixin
 from lib.app_window.cherry_pick_mixin import CherryPickMixin
 from lib.app_window.browse_mixin import BrowseMixin
+from lib.app_window.branch_mixin import BranchMixin
 from lib.app_window.commit_ops_mixin import CommitOpsMixin
 from lib.app_window.squash_mixin import SquashMixin
 from lib.app_window.split_mixin import SplitMixin
@@ -35,6 +36,7 @@ class GitInteractiveRebaseApp(
     ResetMixin,
     CherryPickMixin,
     BrowseMixin,
+    BranchMixin,
     CommitOpsMixin,
     SquashMixin,
     SplitMixin,
