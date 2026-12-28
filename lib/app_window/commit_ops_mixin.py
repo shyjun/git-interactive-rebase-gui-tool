@@ -97,17 +97,20 @@ class CommitOpsMixin:
                 self.current_font_size,
                 self.current_font_family,
                 self,
+                repo_path=self.repo_path,
+                show_signoff=True,
             )
             if dialog.exec() == QDialog.Accepted:
                 new_message = dialog.get_message()
-                if new_message != current_message:
-                    self.perform_rephrase(sha, new_message)
+                signoff = dialog.get_signoff()
+                if new_message != current_message or signoff:
+                    self.perform_rephrase(sha, new_message, signoff=signoff)
             else:
                 _log(f"Cancelled rephrase {sha}.")
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Could not fetch commit message: {str(e)}")
 
-    def perform_rephrase(self, sha, new_message):
+    def perform_rephrase(self, sha, new_message, signoff=False):
         """Executes the rephrase using unified rebase logic."""
         if not self._check_not_viewer_mode():
             return
@@ -122,7 +125,13 @@ class CommitOpsMixin:
             # Current list of SHAs in UI
             current_shas = self.get_commit_shas()
 
-            if self.run_interactive_rebase(current_shas, rephrase_map={sha: new_message}, progress_title="Rephrasing Commit", progress_text=f"Rephrasing commit {sha}. Please wait..."):
+            if self.run_interactive_rebase(
+                current_shas,
+                rephrase_map={sha: new_message},
+                signoff_shas=[sha] if signoff else None,
+                progress_title="Rephrasing Commit",
+                progress_text=f"Rephrasing commit {sha}. Please wait...",
+            ):
                 self.load_history()
                 new_head = self.get_head_sha()
                 self.log_action(sha, "rephrased", old_head, new_head)

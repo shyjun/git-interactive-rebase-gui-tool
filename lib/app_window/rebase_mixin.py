@@ -111,7 +111,12 @@ class RebaseMixin:
                 return False
         return True
 
-    def run_interactive_rebase(self, new_shas, rephrase_map=None, squash_shas=None, original_shas=None, upstream_override=None, progress_title="Rebasing", progress_text="Executing interactive rebase. Please wait...\nThis might take a few moments.", suppress_failure_box=False, progress_dialog=None):
+    def run_interactive_rebase(self, new_shas, rephrase_map=None, squash_shas=None,
+                               original_shas=None, upstream_override=None,
+                               progress_title="Rebasing",
+                               progress_text="Executing interactive rebase. Please wait...\nThis might take a few moments.",
+                               suppress_failure_box=False, progress_dialog=None,
+                               signoff_shas=None):
         """
         Unified handler for history rewriting using git rebase -i.
         original_shas: The pre-change SHA order (latest-first). If provided, used
@@ -119,6 +124,7 @@ class RebaseMixin:
                        may already show the new order after a drag-drop).
         upstream_override: If provided, skip common-prefix detection and rebase
                            these SHAs onto this upstream directly.
+        signoff_shas: Optional SHAs whose rephrase amend should pass -s to Git.
         """
         self.save_undo_state()
         _log("Starting interactive rebase...")
@@ -234,6 +240,11 @@ class RebaseMixin:
                     # Shell-quote each message path up front so the editor script
                     # (which only imports sys) can embed them in exec todo lines.
                     msg_f_args = {sha: shlex.quote(_posix_path(p)) for sha, p in msg_files.items()}
+                    signoff_set = set(signoff_shas or [])
+                    msg_s_args = {
+                        sha: (" -s" if sha in signoff_set else "")
+                        for sha in msg_files
+                    }
 
                     # Detect merge commits — they need --rebase-merges
                     merge_shas = set()
@@ -265,6 +276,7 @@ class RebaseMixin:
                             f.write(f"squash_shas = {squash_shas or []}\n")
                             f.write(f"msg_files = {repr(msg_files)}\n")
                             f.write(f"msg_f_args = {repr(msg_f_args)}\n")
+                            f.write(f"msg_s_args = {repr(msg_s_args)}\n")
                             f.write("todo_path = sys.argv[1]\n")
                             f.write("with open(todo_path) as tf:\n")
                             f.write("    lines = tf.readlines()\n")
@@ -347,11 +359,11 @@ class RebaseMixin:
                             f.write("            for bline in bl:\n")
                             f.write("                f.write(bline)\n")
                             f.write("            if sha in msg_files:\n")
-                            f.write("                f.write(f'exec git commit --amend -F {msg_f_args[sha]}\\n')\n")
+                            f.write("                f.write(f'exec git commit --amend{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
                             f.write("        else:\n")
                             f.write("            f.write(f'pick {sha}\\n')\n")
                             f.write("            if sha in msg_files:\n")
-                            f.write("                f.write(f'exec git commit --amend -F {msg_f_args[sha]}\\n')\n")
+                            f.write("                f.write(f'exec git commit --amend{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
                             f.write("    for bl in orphan:\n")
                             f.write("        for bline in bl:\n")
                             f.write("            f.write(bline)\n")
@@ -364,6 +376,7 @@ class RebaseMixin:
                             f.write(f"new_order = {todo_shas}\n")
                             f.write(f"msg_files = {repr(msg_files)}\n")
                             f.write(f"msg_f_args = {repr(msg_f_args)}\n")
+                            f.write(f"msg_s_args = {repr(msg_s_args)}\n")
                             f.write(f"squash_shas = {squash_shas or []}\n")
                             f.write("todo_path = sys.argv[1]\n")
                             f.write("with open(todo_path, 'w') as f:\n")
@@ -371,7 +384,7 @@ class RebaseMixin:
                             f.write("        op = 'squash' if sha in squash_shas else 'pick'\n")
                             f.write("        f.write(f'{op} {sha}\\n')\n")
                             f.write("        if sha in msg_files:\n")
-                            f.write("            f.write(f'exec git commit --amend -F {msg_f_args[sha]}\\n')\n")
+                            f.write("            f.write(f'exec git commit --amend{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
                             editor_script = f.name
 
                     env = os.environ.copy()
