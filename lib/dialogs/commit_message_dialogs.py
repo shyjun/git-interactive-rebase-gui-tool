@@ -13,12 +13,14 @@ from PySide6.QtWidgets import (
 )
 from lib.app_window.helpers import mono_font
 from lib.git_helpers import get_signoff_identity
+from lib.preferences import resolve_signoff_default
 
 
 class NewCommitMessageDialog(QDialog):
     """Dialog for entering a new commit message (e.g. during Move Hunks)."""
     def __init__(self, title, label_text, default_message="", font_size=10,
-                 font_family=None, parent=None, repo_path=None, show_signoff=False):
+                 font_family=None, parent=None, repo_path=None,
+                 show_signoff=False, signoff_default=None):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumSize(600, 400)
@@ -46,6 +48,11 @@ class NewCommitMessageDialog(QDialog):
                     f"Sign off (Signed-off-by: {identity})")
                 self.signoff_checkbox.setToolTip(
                     f"Add the trailer: Signed-off-by: {identity}")
+                if signoff_default is None:
+                    from lib.settings_store import tool_settings
+                    signoff_default = resolve_signoff_default(
+                        tool_settings(), repo_path)
+                self.signoff_checkbox.setChecked(bool(signoff_default))
             else:
                 self.signoff_checkbox.setText(
                     "Sign off (configure git user.name and user.email first)")

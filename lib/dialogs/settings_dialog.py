@@ -135,9 +135,25 @@ class SettingsDialog(QDialog):
             self._update_repo_inherit_label)
         self._populate_controls()
 
+        # Repository overrides only make sense in an editable repository
+        # window.  Browse-mode and standalone windows keep the read-only/
+        # global scope.
+        self._repository_available = bool(self.repo_path) and not self._browse_mode
+        if not self._repository_available:
+            repo_index = self.CATEGORIES.index("Repository")
+            self.sidebar.takeItem(repo_index)
+            repo_page = self.stack.widget(repo_index)
+            self.stack.removeWidget(repo_page)
+            if repo_page is not None:
+                repo_page.deleteLater()
+
+        self._category_index = {
+            self.sidebar.item(i).text(): i
+            for i in range(self.sidebar.count())
+        }
         self.sidebar.currentRowChanged.connect(self.stack.setCurrentIndex)
-        if initial_category in self.CATEGORIES:
-            self.sidebar.setCurrentRow(self.CATEGORIES.index(initial_category))
+        if initial_category in self._category_index:
+            self.sidebar.setCurrentRow(self._category_index[initial_category])
         else:
             self.sidebar.setCurrentRow(0)
 
@@ -321,7 +337,7 @@ class SettingsDialog(QDialog):
 
     def _show_validation_error(self, title, text):
         self.sidebar.setCurrentRow(
-            self.CATEGORIES.index("External Tools"))
+            self._category_index["External Tools"])
         QMessageBox.warning(self, title, text)
 
     def _apply_changes(self):
