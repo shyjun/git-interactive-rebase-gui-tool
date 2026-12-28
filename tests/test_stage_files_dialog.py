@@ -66,6 +66,7 @@ class _FakeMessageDialog:
     """Stands in for NewCommitMessageDialog with a scripted outcome."""
     message = "typed message"
     accepted = True
+    signoff = False
 
     def __init__(self, *a, **k):
         pass
@@ -75,6 +76,9 @@ class _FakeMessageDialog:
 
     def get_message(self):
         return type(self).message
+
+    def get_signoff(self):
+        return type(self).signoff
 
 
 class _FakeProgressDialog:
@@ -211,6 +215,7 @@ class TestHandleStageFilesCommitFlow(unittest.TestCase):
         _FakeMessageBox.events = []
         _FakeMessageDialog.accepted = True
         _FakeMessageDialog.message = "commit the new files"
+        _FakeMessageDialog.signoff = False
         for target, fake in (
             ("QMessageBox", _FakeMessageBox),
             ("NewCommitMessageDialog", _FakeMessageDialog),
@@ -222,6 +227,8 @@ class TestHandleStageFilesCommitFlow(unittest.TestCase):
         self.repo = tempfile.mkdtemp(prefix="stagecommit_")
         self.addCleanup(shutil.rmtree, self.repo, True)
         _git(self.repo, "init", "-qb", "main")
+        _git(self.repo, "config", "user.name", "t")
+        _git(self.repo, "config", "user.email", "t@t")
         with open(os.path.join(self.repo, "base.txt"), "w") as fh:
             fh.write("base\n")
         _git(self.repo, "add", ".")
@@ -388,6 +395,18 @@ class TestHandleStageFilesCommitFlow(unittest.TestCase):
         self.assertEqual(self._status().count("??"), 2,
                          "both files must remain untracked")
         self.assertNotIn("save_undo_state", win.calls)
+
+    def test_commit_with_signoff_adds_trailer(self):
+        _FakeMessageDialog.signoff = True
+        self._run("commit")
+        msg = _git(self.repo, "log", "-1", "--format=%B").stdout
+        self.assertIn("Signed-off-by: t <t@t>", msg)
+
+    def test_amend_with_signoff_adds_trailer(self):
+        _FakeMessageDialog.signoff = True
+        self._run("amend")
+        msg = _git(self.repo, "log", "-1", "--format=%B").stdout
+        self.assertIn("Signed-off-by: t <t@t>", msg)
 
 
 if __name__ == "__main__":

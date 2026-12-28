@@ -220,11 +220,14 @@ class StashMixin:
             self._selective_default_message(checked),
             self.current_font_size,
             self.current_font_family,
-            self
+            self,
+            repo_path=self.repo_path,
+            show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             return  # Cancelled - nothing staged yet
         message = msg_dlg.get_message()
+        signoff = msg_dlg.get_signoff()
         self.save_undo_state()
 
         progress = ProgressDialog("Committing Changes", "Committing selected files...", self)
@@ -232,8 +235,11 @@ class StashMixin:
         QApplication.processEvents()
         try:
             import subprocess
+            cmd = ["git", "commit", "--only"]
+            if signoff:
+                cmd.append("--signoff")
             subprocess.run(
-                ["git", "commit", "--only", "-m", message, "--"] + list(checked),
+                cmd + ["-m", message, "--"] + list(checked),
                 cwd=self.repo_path, check=True, capture_output=True)
         except subprocess.CalledProcessError as e:
             progress.close()
@@ -264,11 +270,14 @@ class StashMixin:
             default_msg,
             self.current_font_size,
             self.current_font_family,
-            self
+            self,
+            repo_path=self.repo_path,
+            show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             return  # Cancelled - nothing staged yet
         message = msg_dlg.get_message()
+        signoff = msg_dlg.get_signoff()
 
         progress = ProgressDialog("Amending Changes", "Amending selected files...", self)
         progress.show()
@@ -280,8 +289,11 @@ class StashMixin:
             try:
                 with os.fdopen(msg_fd, 'w', encoding='utf-8') as f:
                     f.write(message)
+                cmd = ["git", "commit", "--amend", "--only"]
+                if signoff:
+                    cmd.append("--signoff")
                 subprocess.run(
-                    ["git", "commit", "--amend", "--only", "-F", msg_path, "--"] + list(checked),
+                    cmd + ["-F", msg_path, "--"] + list(checked),
                     cwd=self.repo_path, check=True, capture_output=True)
             finally:
                 os.unlink(msg_path)
@@ -363,11 +375,15 @@ class StashMixin:
             except Exception:
                 default_msg = ""
             label = "Enter the new commit message for the amend:"
-        msg_dlg = NewCommitMessageDialog("Commit Message", label, default_msg,
-                                        self.current_font_size, self.current_font_family, self)
+        msg_dlg = NewCommitMessageDialog(
+            "Commit Message", label, default_msg,
+            self.current_font_size, self.current_font_family, self,
+            repo_path=self.repo_path, show_signoff=True,
+        )
         if msg_dlg.exec() != QDialog.Accepted:
             return  # Cancelled - nothing staged
         message = msg_dlg.get_message()
+        signoff = msg_dlg.get_signoff()
 
         progress = ProgressDialog("Staging Selected Hunks", "Staging selected hunks...", self)
         progress.show()
@@ -392,10 +408,10 @@ class StashMixin:
                 if not stage_files(self.repo_path, whole_files):
                     raise Exception("Failed to stage whole files (no-hunk files).")
             if result == SelectiveHunkDialog.CommitResult:
-                if not commit_staged(self.repo_path, message):
+                if not commit_staged(self.repo_path, message, signoff=signoff):
                     raise Exception("Git commit failed.")
             else:
-                if not amend_staged(self.repo_path, message):
+                if not amend_staged(self.repo_path, message, signoff=signoff):
                     raise Exception("Git commit --amend failed.")
 
             # Restore the previously staged changes to the index
@@ -499,6 +515,7 @@ class StashMixin:
                 f"Amending {len(checked)} staged file(s) into HEAD commit.",
                 default_message=default_msg,
                 font_size=self.current_font_size, font_family=self.current_font_family, parent=self,
+                repo_path=self.repo_path, show_signoff=True,
             )
         else:
             default_msg = "Changes in " + ", ".join(checked[:3]) + ("..." if len(checked) > 3 else "")
@@ -506,20 +523,22 @@ class StashMixin:
                 "Commit Selected Files",
                 f"Committing {len(checked)} staged file(s):",
                 default_msg, self.current_font_size, self.current_font_family, self,
+                repo_path=self.repo_path, show_signoff=True,
             )
         if msg_dlg.exec() != QDialog.Accepted:
             return
         message = msg_dlg.get_message()
         if not message:
             return
+        signoff = msg_dlg.get_signoff()
 
         from lib.git_helpers.commit_ops import commit_staged
         self.save_undo_state()
         if result == CommitStagedSelectivelyDialog.AmendSelectedResult:
             from lib.git_helpers.commit_ops import amend_staged
-            ok = amend_staged(self.repo_path, message)
+            ok = amend_staged(self.repo_path, message, signoff=signoff)
         else:
-            ok = commit_staged(self.repo_path, message)
+            ok = commit_staged(self.repo_path, message, signoff=signoff)
         if ok:
             self.load_history()
             QMessageBox.information(self, "Done", f"Committed {len(checked)} file(s).")
@@ -561,16 +580,19 @@ class StashMixin:
             font_size=self.current_font_size,
             font_family=self.current_font_family,
             parent=self,
+            repo_path=self.repo_path,
+            show_signoff=True,
         )
         if dlg.exec() != QDialog.Accepted:
             return
         message = dlg.get_message()
         if not message:
             return
+        signoff = dlg.get_signoff()
 
         from lib.git_helpers.commit_ops import commit_staged
         self.save_undo_state()
-        if commit_staged(self.repo_path, message):
+        if commit_staged(self.repo_path, message, signoff=signoff):
             self.load_history()
             QMessageBox.information(self, "Committed", f"Committed {len(staged)} file(s).")
         else:
@@ -709,15 +731,18 @@ class StashMixin:
             font_size=self.current_font_size,
             font_family=self.current_font_family,
             parent=self,
+            repo_path=self.repo_path,
+            show_signoff=True,
         )
         if dlg.exec() != QDialog.Accepted:
             return
         message = dlg.get_message()
         if not message:
             return
+        signoff = dlg.get_signoff()
         from lib.git_helpers.commit_ops import amend_staged
         self.save_undo_state()
-        if amend_staged(self.repo_path, message):
+        if amend_staged(self.repo_path, message, signoff=signoff):
             self.load_history()
             QMessageBox.information(self, "Amended", f"Amended last commit with {len(staged)} file(s).")
         else:
@@ -804,13 +829,16 @@ class StashMixin:
             self._selective_default_message(files),
             self.current_font_size,
             self.current_font_family,
-            self
+            self,
+            repo_path=self.repo_path,
+            show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             return  # Cancelled - nothing staged yet
         message = msg_dlg.get_message()
         if not message:
             return
+        signoff = msg_dlg.get_signoff()
         if not stage_files(self.repo_path, files):
             QMessageBox.critical(self, "Add Failed", "Failed to add the selected files.")
             return
@@ -820,8 +848,11 @@ class StashMixin:
         progress.show()
         QApplication.processEvents()
         try:
+            cmd = ["git", "commit", "--only"]
+            if signoff:
+                cmd.append("--signoff")
             subprocess.run(
-                ["git", "commit", "--only", "-m", message, "--"] + list(files),
+                cmd + ["-m", message, "--"] + list(files),
                 cwd=self.repo_path, check=True, capture_output=True)
         except subprocess.CalledProcessError as e:
             progress.close()
@@ -856,13 +887,16 @@ class StashMixin:
             default_msg,
             self.current_font_size,
             self.current_font_family,
-            self
+            self,
+            repo_path=self.repo_path,
+            show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             return  # Cancelled - nothing staged yet
         message = msg_dlg.get_message()
         if not message:
             return
+        signoff = msg_dlg.get_signoff()
         if not stage_files(self.repo_path, files):
             QMessageBox.critical(self, "Add Failed", "Failed to add the selected files.")
             return
@@ -877,8 +911,11 @@ class StashMixin:
             try:
                 with os.fdopen(msg_fd, 'w', encoding='utf-8') as f:
                     f.write(message)
+                cmd = ["git", "commit", "--amend", "--only"]
+                if signoff:
+                    cmd.append("--signoff")
                 subprocess.run(
-                    ["git", "commit", "--amend", "--only", "-F", msg_path, "--"] + list(files),
+                    cmd + ["-F", msg_path, "--"] + list(files),
                     cwd=self.repo_path, check=True, capture_output=True)
             finally:
                 os.unlink(msg_path)

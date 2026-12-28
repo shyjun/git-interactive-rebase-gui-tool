@@ -16,15 +16,17 @@ class BulkCommitWorker(QThread):
     Only the given (submodule-excluded) files are committed."""
     git_finished = Signal(bool, str)
 
-    def __init__(self, repo_path, message, files, parent=None):
+    def __init__(self, repo_path, message, files, parent=None, signoff=False):
         super().__init__(parent)
         self.repo_path = repo_path
         self.message = message
         self.files = files
+        self.signoff = signoff
 
     def run(self):
         try:
-            ok, detail = bulk_commit_all(self.repo_path, self.message, self.files)
+            ok, detail = bulk_commit_all(
+                self.repo_path, self.message, self.files, signoff=self.signoff)
             self.git_finished.emit(ok, detail)
         except Exception as e:
             self.git_finished.emit(False, str(e))
@@ -37,15 +39,17 @@ class AmendWorker(QThread):
     is given, HEAD's commit message is replaced with it."""
     git_finished = Signal(bool, str)
 
-    def __init__(self, repo_path, files, message=None, parent=None):
+    def __init__(self, repo_path, files, message=None, parent=None, signoff=False):
         super().__init__(parent)
         self.repo_path = repo_path
         self.files = files
         self.message = message
+        self.signoff = signoff
 
     def run(self):
         try:
-            ok, detail = amend_with_head(self.repo_path, self.files, self.message)
+            ok, detail = amend_with_head(
+                self.repo_path, self.files, self.message, signoff=self.signoff)
             self.git_finished.emit(ok, detail)
         except Exception as e:
             self.git_finished.emit(False, str(e))

@@ -109,6 +109,7 @@ from .status import (
 )
 
 from .commit_ops import (
+    get_signoff_identity,
     commit_file,
     get_revert_commit_message,
     bulk_commit_all,

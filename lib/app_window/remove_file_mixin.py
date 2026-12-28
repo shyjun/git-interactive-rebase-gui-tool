@@ -104,6 +104,7 @@ class RemoveFileMixin:
             f"Removing <b>{path}</b> as a new commit.",
             f"remove {path}", self.current_font_size,
             self.current_font_family, self,
+            repo_path=self.repo_path, show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             _log("[remove] Commit cancelled before the removal.")
@@ -111,6 +112,7 @@ class RemoveFileMixin:
         msg = msg_dlg.get_message()
         if not msg:
             return
+        signoff = msg_dlg.get_signoff()
         ok, detail = remove_file_path(self.repo_path, path, force=force)
         if not ok:
             QMessageBox.critical(
@@ -118,7 +120,8 @@ class RemoveFileMixin:
                 f"Could not remove the path.\n\n{detail}")
             return
         self.save_undo_state()
-        ok, detail = bulk_commit_all(self.repo_path, msg, [path])
+        ok, detail = bulk_commit_all(
+            self.repo_path, msg, [path], signoff=signoff)
         if ok:
             _log(f"[remove] Committed removal: {path}")
             self.load_history()
@@ -147,6 +150,7 @@ class RemoveFileMixin:
             f"Removing <b>{path}</b> into the HEAD commit.\n"
             "Edit the message below or keep it unchanged to preserve the original.",
             default_msg, self.current_font_size, self.current_font_family, self,
+            repo_path=self.repo_path, show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             _log("[remove] Amend cancelled before the removal.")
@@ -154,6 +158,7 @@ class RemoveFileMixin:
         msg = msg_dlg.get_message()
         if not msg:
             return
+        signoff = msg_dlg.get_signoff()
         ok, detail = remove_file_path(self.repo_path, path, force=force)
         if not ok:
             QMessageBox.critical(
@@ -161,7 +166,8 @@ class RemoveFileMixin:
                 f"Could not remove the path.\n\n{detail}")
             return
         self.save_undo_state()
-        ok, detail = amend_with_head(self.repo_path, [path], msg)
+        ok, detail = amend_with_head(
+            self.repo_path, [path], msg, signoff=signoff)
         if ok:
             new_head = self.get_head_sha()
             _log(f"[remove] Amended removal: {path}")

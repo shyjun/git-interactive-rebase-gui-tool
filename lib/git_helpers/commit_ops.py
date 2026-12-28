@@ -4,7 +4,30 @@ import tempfile
 from lib.logger import _log
 
 
-def commit_file(repo_path, filepath, message):
+def get_signoff_identity(repo_path):
+    """Return ``Name <email>`` from the repository's Git identity, or None.
+
+    Used by the commit-message dialog to show what ``git commit --signoff``
+    will append and to disable the option when user.name/user.email are
+    missing.
+    """
+    try:
+        name = subprocess.run(
+            ["git", "config", "--get", "user.name"], cwd=repo_path,
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+        email = subprocess.run(
+            ["git", "config", "--get", "user.email"], cwd=repo_path,
+            capture_output=True, text=True, encoding="utf-8", errors="replace")
+    except Exception:
+        return None
+    name = name.stdout.strip() if name.returncode == 0 else ""
+    email = email.stdout.strip() if email.returncode == 0 else ""
+    if not name or not email:
+        return None
+    return f"{name} <{email}>"
+
+
+def commit_file(repo_path, filepath, message, signoff=False):
     """Stages and commits a single file.
 
     Uses git commit --only so that any previously staged changes are NOT
@@ -16,7 +39,11 @@ def commit_file(repo_path, filepath, message):
         # Stage the file
         subprocess.run(["git", "add", filepath], cwd=repo_path, check=True, capture_output=True)
         # Commit only this file, leaving other staged changes untouched
-        subprocess.run(["git", "commit", "--only", filepath, "-m", message], cwd=repo_path, check=True, capture_output=True)
+        cmd = ["git", "commit", "--only"]
+        if signoff:
+            cmd.append("--signoff")
+        cmd += [filepath, "-m", message]
+        subprocess.run(cmd, cwd=repo_path, check=True, capture_output=True)
         return True, ""
     except subprocess.CalledProcessError as e:
         err = e.stderr.decode('utf-8') if e.stderr else str(e)
@@ -42,7 +69,7 @@ def get_revert_commit_message(repo_path, commit_sha):
     except subprocess.CalledProcessError as e:
         raise Exception(f"Failed to generate revert message: {e.stderr}")
 
-def bulk_commit_all(repo_path, message, files):
+def bulk_commit_all(repo_path, message, files, signoff=False):
     """Commits exactly the given files (the detected unstaged-change list) as a
     single bulk commit via `git commit --only -- <files>`.
 
@@ -56,8 +83,11 @@ def bulk_commit_all(repo_path, message, files):
     if not files:
         return False, "No files to commit."
     try:
+        cmd = ["git", "commit", "--only"]
+        if signoff:
+            cmd.append("--signoff")
         subprocess.run(
-            ["git", "commit", "--only", "-m", message, "--"] + list(files),
+            cmd + ["-m", message, "--"] + list(files),
             cwd=repo_path, check=True, capture_output=True)
         return True, ""
     except subprocess.CalledProcessError as e:
@@ -65,7 +95,7 @@ def bulk_commit_all(repo_path, message, files):
         return False, err
 
 
-def amend_with_head(repo_path, files, message=None):
+def amend_with_head(repo_path, files, message=None, signoff=False):
     """Amends exactly the given files (the detected unstaged-change list) into
     the current HEAD commit via `git commit --amend --only -- <files>`.
 
@@ -82,6 +112,8 @@ def amend_with_head(repo_path, files, message=None):
     try:
         before = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo_path, capture_output=True, text=True, check=True).stdout.strip()
         cmd = ["git", "commit", "--amend", "--only"]
+        if signoff:
+            cmd.append("--signoff")
         if message:
             cmd += ["-m", message]
         else:
@@ -111,10 +143,14 @@ def stage_files(repo_path, files):
         return False
 
 
-def commit_staged(repo_path, message):
+def commit_staged(repo_path, message, signoff=False):
     """Commits the currently staged changes with the given message. Returns True on success."""
     try:
-        subprocess.run(["git", "commit", "-m", message], cwd=repo_path,
+        cmd = ["git", "commit"]
+        if signoff:
+            cmd.append("--signoff")
+        cmd += ["-m", message]
+        subprocess.run(cmd, cwd=repo_path,
                        check=True, capture_output=True)
         return True
     except subprocess.CalledProcessError as e:
@@ -123,7 +159,7 @@ def commit_staged(repo_path, message):
         return False
 
 
-def amend_staged(repo_path, message):
+def amend_staged(repo_path, message, signoff=False):
     """Amends HEAD with the currently staged changes using the given message.
 
     Unlike amend_with_head(), this does NOT stage anything - the caller is
@@ -132,7 +168,11 @@ def amend_staged(repo_path, message):
     try:
         with os.fdopen(msg_fd, 'w', encoding='utf-8') as f:
             f.write(message)
-        subprocess.run(["git", "commit", "--amend", "-F", msg_path],
+        cmd = ["git", "commit", "--amend"]
+        if signoff:
+            cmd.append("--signoff")
+        cmd += ["-F", msg_path]
+        subprocess.run(cmd,
                        cwd=repo_path, check=True, capture_output=True)
         return True
     except subprocess.CalledProcessError as e:

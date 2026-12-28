@@ -77,6 +77,7 @@ class RenameMoveMixin:
             "Commit Rename/Move",
             f"Renaming/moving <b>{src}</b> to <b>{dst}</b> as a new commit.",
             default_msg, self.current_font_size, self.current_font_family, self,
+            repo_path=self.repo_path, show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             _log("[rename-move] Commit cancelled before the move.")
@@ -84,6 +85,7 @@ class RenameMoveMixin:
         msg = msg_dlg.get_message()
         if not msg:
             return
+        signoff = msg_dlg.get_signoff()
         ok, detail = rename_move_path(self.repo_path, src, dst)
         if not ok:
             QMessageBox.critical(
@@ -98,7 +100,8 @@ class RenameMoveMixin:
                 f"The path was renamed/moved, but staging it failed.\n\n{detail}")
             return
         self.save_undo_state()
-        ok, detail = bulk_commit_all(self.repo_path, msg, [src, dst])
+        ok, detail = bulk_commit_all(
+            self.repo_path, msg, [src, dst], signoff=signoff)
         if ok:
             _log(f"[rename-move] Committed: {src} -> {dst}")
             self.load_history()
@@ -123,6 +126,7 @@ class RenameMoveMixin:
             f"Renaming/moving <b>{src}</b> to <b>{dst}</b> into the HEAD commit.\n"
             "Edit the message below or keep it unchanged to preserve the original.",
             default_msg, self.current_font_size, self.current_font_family, self,
+            repo_path=self.repo_path, show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             _log("[rename-move] Amend cancelled before the move.")
@@ -130,6 +134,7 @@ class RenameMoveMixin:
         msg = msg_dlg.get_message()
         if not msg:
             return
+        signoff = msg_dlg.get_signoff()
         ok, detail = rename_move_path(self.repo_path, src, dst)
         if not ok:
             QMessageBox.critical(
@@ -145,7 +150,8 @@ class RenameMoveMixin:
                 f"The path was renamed/moved, but staging it failed.\n\n{detail}")
             return
         self.save_undo_state()
-        ok, detail = amend_with_head(self.repo_path, [src, dst], msg)
+        ok, detail = amend_with_head(
+            self.repo_path, [src, dst], msg, signoff=signoff)
         if ok:
             new_head = self.get_head_sha()
             _log(f"[rename-move] Amended: {src} -> {dst}")
