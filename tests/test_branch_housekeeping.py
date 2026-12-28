@@ -314,11 +314,15 @@ class TestBranchesDialog(BranchRepoFixture):
         self.assertEqual(dlg.table.item(1, 0).text(), "")
         self.assertEqual(dlg.selected_branch["name"], "main")
         self.assertTrue(dlg.rename_btn.isEnabled())
+        self.assertTrue(dlg.browse_btn.isEnabled())
+        self.assertFalse(dlg.switch_btn.isEnabled())
         self.assertFalse(dlg.delete_btn.isEnabled())
 
         dlg.table.selectRow(self._row_for(dlg, "alpha"))
         self.assertTrue(dlg.delete_btn.isEnabled())
         self.assertTrue(dlg.rename_btn.isEnabled())
+        self.assertTrue(dlg.switch_btn.isEnabled())
+        self.assertTrue(dlg.browse_btn.isEnabled())
 
     def test_dialog_renames_non_current_and_current_branch(self):
         from lib.dialogs import BranchesDialog
@@ -419,6 +423,27 @@ class TestBranchesDialog(BranchRepoFixture):
         with self.assertRaises(subprocess.CalledProcessError):
             _git(self.repo, "rev-parse", "--verify", "refs/heads/unmerged")
 
+    def test_dialog_switch_and_browse_signals(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "topic", self.root_sha)
+        dlg = BranchesDialog(self.repo)
+        self.addCleanup(dlg.deleteLater)
+        switches = []
+        browses = []
+        dlg.switch_requested.connect(switches.append)
+        dlg.browse_requested.connect(browses.append)
+
+        dlg.table.selectRow(self._row_for(dlg, "topic"))
+        dlg.switch_btn.click()
+        dlg.browse_btn.click()
+        self.assertEqual(switches, ["topic"])
+        self.assertEqual(browses, ["topic"])
+
+        dlg.table.selectRow(self._row_for(dlg, "main"))
+        self.assertFalse(dlg.switch_btn.isEnabled())
+        self.assertTrue(dlg.browse_btn.isEnabled())
+
     def test_dialog_read_only_disables_actions(self):
         from lib.dialogs import BranchesDialog
 
@@ -428,6 +453,8 @@ class TestBranchesDialog(BranchRepoFixture):
         dlg.table.selectRow(self._row_for(dlg, "topic"))
         self.assertFalse(dlg.rename_btn.isEnabled())
         self.assertFalse(dlg.delete_btn.isEnabled())
+        self.assertFalse(dlg.switch_btn.isEnabled())
+        self.assertTrue(dlg.browse_btn.isEnabled())
         self.assertIn("disabled", dlg.header.text().lower())
 
 
@@ -458,6 +485,9 @@ class TestBranchWindowHandler(BranchRepoFixture):
                 self.args = args
                 self.kwargs = kwargs
                 self.changed = mock.MagicMock()
+                self.switch_requested = mock.MagicMock()
+                self.browse_requested = mock.MagicMock()
+                self.accept = mock.MagicMock()
                 created.append(self)
 
             def exec(self):
@@ -487,6 +517,8 @@ class TestBranchWindowHandler(BranchRepoFixture):
             def __init__(self, *args, **kwargs):
                 self.kwargs = kwargs
                 self.changed = mock.MagicMock()
+                self.switch_requested = mock.MagicMock()
+                self.browse_requested = mock.MagicMock()
                 created.append(self)
 
             def exec(self):
@@ -509,6 +541,54 @@ class TestBranchWindowHandler(BranchRepoFixture):
         ):
             self._host(viewer_mode=False).handle_branches()
         self.assertFalse(created[-1].kwargs["can_modify"])
+
+    def test_handler_routes_switch_and_browse_and_closes_after_switch(self):
+        created = []
+
+        class _FakeDialog:
+            def __init__(self, *args, **kwargs):
+                self.changed = mock.MagicMock()
+                self.switch_requested = mock.MagicMock()
+                self.browse_requested = mock.MagicMock()
+                self.accept = mock.MagicMock()
+                created.append(self)
+
+            def exec(self):
+                return 0
+
+        host = self._host()
+        host.handle_checkout_branch = mock.MagicMock(return_value=True)
+        host.handle_browse_branch = mock.MagicMock(return_value=True)
+        with mock.patch(
+            "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
+        ), mock.patch(
+            "lib.app_window.branch_mixin.rebase_in_progress",
+            return_value=False,
+        ):
+            host.handle_branches()
+        dlg = created[0]
+        switch_cb = dlg.switch_requested.connect.call_args[0][0]
+        browse_cb = dlg.browse_requested.connect.call_args[0][0]
+
+        switch_cb("feature")
+        host.handle_checkout_branch.assert_called_once_with(
+            branch_name="feature")
+        dlg.accept.assert_called_once()
+
+        dlg.accept.reset_mock()
+        host.handle_checkout_branch.reset_mock()
+        host.handle_checkout_branch.return_value = False
+        switch_cb("other")
+        host.handle_checkout_branch.assert_called_once_with(
+            branch_name="other")
+        dlg.accept.assert_not_called()
+
+        # Browse closes the modal Branches dialog first, then opens the viewer.
+        dlg.accept.reset_mock()
+        browse_cb("topic")
+        dlg.accept.assert_called_once()
+        host.handle_browse_branch.assert_called_once_with(
+            branch_name="topic")
 
 
 if __name__ == "__main__":

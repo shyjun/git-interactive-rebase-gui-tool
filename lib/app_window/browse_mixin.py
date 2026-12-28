@@ -19,6 +19,7 @@ from lib.git_helpers import (
     get_stash_history,
     get_tags_history,
     normalize_branch_ref,
+    rebase_in_progress,
     stash_apply,
     stash_drop,
 )
@@ -50,22 +51,30 @@ def _get_app_class():
 
 
 class BrowseMixin:
-    def handle_browse_branch(self):
-        """Opens a read-only viewer window showing another branch's recent history.
-        Prompts for the branch name and the number of commits to load."""
-        dialog = BrowseBranchDialog(self.repo_path, parent=self)
-        if dialog.exec() != QDialog.Accepted:
-            return
-        branch_name = dialog.branch_name
-        commit_limit = dialog.commit_limit
+    def handle_browse_branch(self, branch_name=None, commit_limit=None):
+        """Opens a read-only viewer window showing a branch's recent history.
+
+        With no *branch_name*, prompts via BrowseBranchDialog. The Branches
+        window passes its selected local branch directly.
+        """
+        if branch_name is None:
+            dialog = BrowseBranchDialog(self.repo_path, parent=self)
+            if dialog.exec() != QDialog.Accepted:
+                return False
+            branch_name = dialog.branch_name
+            commit_limit = dialog.commit_limit
+        else:
+            branch_name = str(branch_name).strip()
+        if commit_limit is None:
+            commit_limit = 50
         if not branch_name:
             QMessageBox.warning(self, "No branch name",
                                 "Please enter a branch name to browse.")
-            return
+            return False
         if not branch_exists(self.repo_path, branch_name):
             QMessageBox.critical(self, "Branch does not exist",
                                  f"The branch '{branch_name}' does not exist.")
-            return
+            return False
 
         # Normalise so remote-only branches (e.g. 'feature' living only at
         # 'origin/feature') are loaded explicitly instead of by DWIM guess.
@@ -90,42 +99,55 @@ class BrowseMixin:
         viewer.setWindowFlags(viewer.windowFlags() | Qt.Window)
         viewer.show()
         _log(f"[browse] Branch viewer shown ({len(self.browse_windows)} browse windows open)")
+        return True
 
-    def handle_checkout_branch(self):
-        """Checks out another branch after verifying the repo is clean and refreshed."""
+    def handle_checkout_branch(self, branch_name=None):
+        """Checks out another branch after verifying the repo is clean and refreshed.
+
+        With no *branch_name*, prompts via CheckoutBranchDialog. The Branches
+        window passes its selected branch directly. Returns True on success.
+        """
         if not self._check_not_viewer_mode():
-            return
+            return False
         if not self._check_no_unstaged_changes():
-            return
+            return False
         if not self._check_staged_changes():
-            return
+            return False
         if not self._check_head_unchanged():
-            return
+            return False
+        if rebase_in_progress(self.repo_path):
+            QMessageBox.warning(
+                self, "Rebase in Progress",
+                "Cannot switch branches while a rebase is in progress.")
+            return False
 
-        dialog = CheckoutBranchDialog(self.repo_path, parent=self)
-        if dialog.exec() != QDialog.Accepted:
-            return
-        branch_name = dialog.branch_name
+        if branch_name is None:
+            dialog = CheckoutBranchDialog(self.repo_path, parent=self)
+            if dialog.exec() != QDialog.Accepted:
+                return False
+            branch_name = dialog.branch_name
+        else:
+            branch_name = str(branch_name).strip()
         if not branch_name:
             QMessageBox.warning(self, "No Branch Selected", "Please select or enter a branch name to checkout.")
-            return
+            return False
 
         current_branch = get_current_branch(self.repo_path)
         if branch_name == current_branch:
             QMessageBox.information(self, "Already on Branch", f"Already on branch '{branch_name}'.")
-            return
+            return False
 
         if not branch_exists(self.repo_path, branch_name):
             QMessageBox.critical(self, "Branch Does Not Exist", f"The branch '{branch_name}' does not exist.")
-            return
+            return False
 
         if not self._check_no_unstaged_changes() or not self._check_staged_changes():
-            return
+            return False
 
         ok, err = checkout_branch(self.repo_path, branch_name)
         if not ok:
             QMessageBox.critical(self, "Checkout Failed", f"Could not checkout '{branch_name}':\n{err}")
-            return
+            return False
 
         new_branch = get_current_branch(self.repo_path) or branch_name
         # A branch switch invalidates operation history and reset targets that
@@ -158,6 +180,7 @@ class BrowseMixin:
         self.update_rebase_buttons()
         _log(f"[checkout] Switched to branch '{new_branch}'")
         QMessageBox.information(self, "Checkout Successful", f"Switched to branch '{new_branch}'.")
+        return True
 
     def view_merge_commits(self, item):
         """Open a browse-style window showing commits from the merged branch."""
