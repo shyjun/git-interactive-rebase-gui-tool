@@ -312,14 +312,17 @@ class SubmodulesDialog(QDialog):
             "Commit Submodule Pointer",
             f"Committing the pointer change of {len(paths)} submodule(s) into a new commit.",
             default_msg, self.font_size, self.font_family, self,
+            repo_path=self.repo_path, show_signoff=True,
         )
         if msg_dlg.exec() != QDialog.Accepted:
             return
         msg = msg_dlg.get_message()
         if not msg:
             return
+        signoff = msg_dlg.get_signoff()
         self.will_mutate_history.emit()
-        ok, detail = commit_submodule_pointers(self.repo_path, paths, msg)
+        ok, detail = commit_submodule_pointers(
+            self.repo_path, paths, msg, signoff=signoff)
         if not ok:
             QMessageBox.critical(self, "Error", f"Failed to commit submodule pointer(s).\n\n{detail}")
             return

@@ -9,13 +9,16 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMessageBox,
+    QCheckBox,
 )
 from lib.app_window.helpers import mono_font
+from lib.git_helpers import get_signoff_identity
 
 
 class NewCommitMessageDialog(QDialog):
     """Dialog for entering a new commit message (e.g. during Move Hunks)."""
-    def __init__(self, title, label_text, default_message="", font_size=10, font_family=None, parent=None):
+    def __init__(self, title, label_text, default_message="", font_size=10,
+                 font_family=None, parent=None, repo_path=None, show_signoff=False):
         super().__init__(parent)
         self.setWindowTitle(title)
         self.setMinimumSize(600, 400)
@@ -33,6 +36,23 @@ class NewCommitMessageDialog(QDialog):
         self.message_edit.setFont(mono_font(self.font_size, family=self.font_family))
         self.message_edit.setPlainText(default_message)
         layout.addWidget(self.message_edit)
+
+        self.signoff_checkbox = None
+        if show_signoff:
+            identity = get_signoff_identity(repo_path) if repo_path else None
+            self.signoff_checkbox = QCheckBox()
+            if identity:
+                self.signoff_checkbox.setText(
+                    f"Sign off (Signed-off-by: {identity})")
+                self.signoff_checkbox.setToolTip(
+                    f"Add the trailer: Signed-off-by: {identity}")
+            else:
+                self.signoff_checkbox.setText(
+                    "Sign off (configure git user.name and user.email first)")
+                self.signoff_checkbox.setEnabled(False)
+                self.signoff_checkbox.setToolTip(
+                    "Git identity is not configured for this repository.")
+            layout.addWidget(self.signoff_checkbox)
 
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
@@ -59,6 +79,16 @@ class NewCommitMessageDialog(QDialog):
 
     def get_message(self):
         return self.message_edit.toPlainText().strip()
+
+    def is_signoff_checked(self):
+        return bool(
+            self.signoff_checkbox is not None
+            and self.signoff_checkbox.isEnabled()
+            and self.signoff_checkbox.isChecked()
+        )
+
+    def get_signoff(self):
+        return self.is_signoff_checked()
 
     def on_text_changed(self):
         self.proceed_btn.setEnabled(bool(self.message_edit.toPlainText().strip()))

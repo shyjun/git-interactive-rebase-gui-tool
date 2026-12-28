@@ -160,12 +160,14 @@ class RescanMixin:
                     "Bulk Commit",
                     f"Committing all {len(unstaged_files)} modified file(s) into a single commit.",
                     default_msg, self.current_font_size, self.current_font_family, self,
+                    repo_path=self.repo_path, show_signoff=True,
                 )
                 if msg_dlg.exec() != QDialog.Accepted:
                     return
                 msg = msg_dlg.get_message()
                 if not msg:
                     return
+                signoff = msg_dlg.get_signoff()
 
                 # Mirror the working reset-HEAD pattern: run the blocking git
                 # work in a background thread (BulkCommitWorker) so the
@@ -185,7 +187,8 @@ class RescanMixin:
                         QMessageBox.critical(self, "Error", f"Bulk commit failed.\n\n{detail}")
 
                 self.bulk_progress_dialog = progress
-                self.bulk_worker = BulkCommitWorker(self.repo_path, msg, unstaged_files, self)
+                self.bulk_worker = BulkCommitWorker(
+                    self.repo_path, msg, unstaged_files, self, signoff=signoff)
                 self.bulk_worker.git_finished.connect(_on_bulk_finished)
                 self.bulk_worker.start()
                 progress.exec()
@@ -201,12 +204,14 @@ class RescanMixin:
                     f"Amending all {len(unstaged_files)} unstaged change(s) into the HEAD commit.\n"
                     "Edit the message below or keep it unchanged to preserve the original.",
                     default_msg, self.current_font_size, self.current_font_family, self,
+                    repo_path=self.repo_path, show_signoff=True,
                 )
                 if msg_dlg.exec() != QDialog.Accepted:
                     return
                 msg = msg_dlg.get_message()
                 if not msg:
                     return
+                signoff = msg_dlg.get_signoff()
                 self.save_undo_state()
                 # Mirror the bulk-commit pattern: amend runs off-thread so
                 # the ProgressDialog's exec() event loop stays live and paints.
@@ -226,7 +231,8 @@ class RescanMixin:
                         QMessageBox.critical(self, "Error", f"Amend failed.\n\n{detail}")
 
                 self.amend_progress_dialog = progress
-                self.amend_worker = AmendWorker(self.repo_path, unstaged_files, msg, self)
+                self.amend_worker = AmendWorker(
+                    self.repo_path, unstaged_files, msg, self, signoff=signoff)
                 self.amend_worker.git_finished.connect(_on_amend_finished)
                 self.amend_worker.start()
                 progress.exec()

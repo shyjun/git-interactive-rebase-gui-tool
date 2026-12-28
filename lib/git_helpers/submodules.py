@@ -155,14 +155,17 @@ def stage_submodule_pointers(repo_path, paths):
         return False, err
 
 
-def commit_submodule_pointers(repo_path, paths, message):
+def commit_submodule_pointers(repo_path, paths, message, signoff=False):
     """Commits the pointer change of the given submodule paths as a new commit
     via `git commit --only -- <paths>`. Returns (True, "") or (False, detail)."""
     if not paths:
         return False, "No submodules selected."
     try:
+        cmd = ["git", "commit", "--only"]
+        if signoff:
+            cmd.append("--signoff")
         subprocess.run(
-            ["git", "commit", "--only", "-m", message, "--"] + list(paths),
+            cmd + ["-m", message, "--"] + list(paths),
             cwd=repo_path, check=True, capture_output=True)
         return True, ""
     except subprocess.CalledProcessError as exc:

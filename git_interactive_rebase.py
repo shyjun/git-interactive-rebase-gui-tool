@@ -569,6 +569,7 @@ def main():
                 "Bulk Commit",
                 f"Committing all {len(unstaged_files)} modified file(s) into a single commit.",
                 default_msg, _font_size, None,
+                repo_path=repo_path, show_signoff=True,
             )
             if msg_dlg.exec() != 1:
                 _log("Bulk commit cancelled by user.")
@@ -579,6 +580,7 @@ def main():
                 _log("Bulk commit cancelled (empty message).")
                 ack_messages = []
                 sys.exit(0)
+            signoff = msg_dlg.get_signoff()
 
             # Mirror the working reset-HEAD pattern: run the blocking git work
             # in a background thread (BulkCommitWorker) so the ProgressDialog's
@@ -590,7 +592,8 @@ def main():
                 _bulk_result["ok"], _bulk_result["detail"] = success, detail
                 progress.close()
 
-            bulk_worker = BulkCommitWorker(repo_path, msg, unstaged_files)
+            bulk_worker = BulkCommitWorker(
+                repo_path, msg, unstaged_files, signoff=signoff)
             bulk_worker.git_finished.connect(_on_bulk_finished)
             bulk_worker.start()
             progress.exec()
@@ -616,6 +619,7 @@ def main():
                 f"Amending all {len(unstaged_files)} unstaged change(s) into the HEAD commit.\n"
                 "Edit the message below or keep it unchanged to preserve the original.",
                 default_msg, _font_size, None,
+                repo_path=repo_path, show_signoff=True,
             )
             if msg_dlg.exec() != 1:
                 _log("Amend cancelled by user.")
@@ -626,6 +630,7 @@ def main():
                 _log("Amend cancelled (empty message).")
                 ack_messages = []
                 sys.exit(0)
+            signoff = msg_dlg.get_signoff()
 
             # Mirror the bulk-commit pattern: amend runs off-thread so the
             # ProgressDialog's exec() event loop stays live and paints.
@@ -636,7 +641,8 @@ def main():
                 _amend_result["ok"], _amend_result["detail"] = success, detail
                 progress.close()
 
-            amend_worker = AmendWorker(repo_path, unstaged_files, msg)
+            amend_worker = AmendWorker(
+                repo_path, unstaged_files, msg, signoff=signoff)
             amend_worker.git_finished.connect(_on_amend_finished)
             amend_worker.start()
             progress.exec()
