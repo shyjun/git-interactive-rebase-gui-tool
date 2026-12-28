@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QMessageBox,
@@ -33,6 +32,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from lib.dialogs.diff_tool_settings import DiffToolSettingsPanel
 
 
 class SettingsDialog(QDialog):
@@ -264,12 +265,10 @@ class SettingsDialog(QDialog):
 
         self.auto_check_updates_checkbox.setChecked(state.auto_check_updates)
 
-        self.none_radio.setChecked(state.difftool_mode == "none")
-        self.git_radio.setChecked(state.difftool_mode == "git")
-        self.custom_radio.setChecked(state.difftool_mode == "custom")
-        self.command_edit.setText(state.difftool_command)
-        self.args_edit.setText(state.difftool_args)
-        self._update_difftool_preview()
+        self.difftool_panel.set_values(
+            state.difftool_mode, state.difftool_command,
+            state.difftool_args)
+        self.difftool_panel.refresh_git_status()
 
         if self._browse_mode:
             for label in self.BROWSE_LOCKED_VISIBILITY:
@@ -307,32 +306,19 @@ class SettingsDialog(QDialog):
         else:
             state.repo_signoff_override = "off"
 
-        if self.none_radio.isChecked():
-            state.difftool_mode = "none"
-        elif self.git_radio.isChecked():
-            state.difftool_mode = "git"
-        else:
-            state.difftool_mode = "custom"
-        state.difftool_command = self.command_edit.text().strip()
-        state.difftool_args = self.args_edit.text().strip()
+        difftool = self.difftool_panel.values()
+        state.difftool_mode = difftool["mode"]
+        state.difftool_command = difftool["command"]
+        state.difftool_args = difftool["args"]
 
         state.reset_column_widths = self._reset_columns_requested
         return state
 
     def _validate_state(self, state):
-        if state.difftool_mode == "custom" and not state.difftool_command:
-            self._show_validation_error(
-                "No command", "Please enter a command.")
+        error = self.difftool_panel.validation_error()
+        if error is not None:
+            self._show_validation_error(*error)
             return False
-        if state.difftool_mode == "git":
-            from lib.git_helpers import get_difftool_name
-            if not get_difftool_name(self.repo_path or ""):
-                self._show_validation_error(
-                    "No Git difftool",
-                    "Cannot apply: no Git difftool is configured. Configure "
-                    "one first (git config --global diff.tool <tool>) or "
-                    "switch to custom command.")
-                return False
         return True
 
     def _show_validation_error(self, title, text):
@@ -538,55 +524,15 @@ class SettingsDialog(QDialog):
             "Configure external tools used for viewing diffs.",
         )
 
-        tools_box, tools_layout = self._group_box("Diff tool")
-        self.difftool_group = QButtonGroup(self)
-
-        self.none_radio = QRadioButton("Not configured")
-        self.none_radio.setChecked(True)
-        self.difftool_group.addButton(self.none_radio, 0)
-        tools_layout.addWidget(self.none_radio)
-        none_desc = self._hint("External difftool integration is disabled.")
-        tools_layout.addWidget(self._indent(none_desc))
-
-        tools_layout.addWidget(self._separator())
-
-        self.git_radio = QRadioButton("Use Git configured difftool")
-        self.difftool_group.addButton(self.git_radio, 1)
-        tools_layout.addWidget(self.git_radio)
-        git_status = self._hint("Git difftool: (detected when wired)")
-        tools_layout.addWidget(self._indent(git_status))
-
-        tools_layout.addWidget(self._separator())
-
-        self.custom_radio = QRadioButton("Use custom command")
-        self.difftool_group.addButton(self.custom_radio, 2)
-        tools_layout.addWidget(self.custom_radio)
-
-        command_row = QHBoxLayout()
-        command_row.setContentsMargins(22, 0, 0, 0)
-        command_row.addWidget(QLabel("Command:"))
-        self.command_edit = QLineEdit()
-        self.command_edit.setPlaceholderText("e.g. kdiff3, code, diffmerge")
-        command_row.addWidget(self.command_edit, 1)
-        tools_layout.addLayout(command_row)
-
-        args_row = QHBoxLayout()
-        args_row.setContentsMargins(22, 0, 0, 0)
-        args_row.addWidget(QLabel("Arguments:"))
-        self.args_edit = QLineEdit()
-        self.args_edit.setPlaceholderText("{file1} {file2}")
-        args_row.addWidget(self.args_edit, 1)
-        tools_layout.addLayout(args_row)
-
-        example = self._hint("Example: kdiff3 {file1} {file2}")
-        tools_layout.addWidget(self._indent(example))
-
-        # Local preview behavior only: enable custom fields when selected.
-        for radio in (self.none_radio, self.git_radio, self.custom_radio):
-            radio.toggled.connect(self._update_difftool_preview)
-        self._update_difftool_preview()
-
-        layout.addWidget(tools_box)
+        self.difftool_panel = DiffToolSettingsPanel(
+            repo_path=self.repo_path, parent=self)
+        self.difftool_group = self.difftool_panel.mode_group
+        for attr in (
+            "none_radio", "git_radio", "custom_radio", "command_edit",
+            "args_edit", "git_tool_label", "git_status_label", "refresh_btn",
+        ):
+            setattr(self, attr, getattr(self.difftool_panel, attr))
+        layout.addWidget(self.difftool_panel)
         layout.addStretch()
 
     @staticmethod
@@ -595,11 +541,6 @@ class SettingsDialog(QDialog):
         sep.setFrameShape(QFrame.HLine)
         sep.setFrameShadow(QFrame.Sunken)
         return sep
-
-    def _update_difftool_preview(self):
-        is_custom = self.custom_radio.isChecked()
-        self.command_edit.setEnabled(is_custom)
-        self.args_edit.setEnabled(is_custom)
 
     # ------------------------------------------------------------------ #
     # Updates
