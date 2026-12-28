@@ -132,6 +132,10 @@ class MenusMixin:
         menu.addSeparator()
         menu.addAction(self.auto_check_updates_action)
         menu.addSeparator()
+        self.preferences_action = QAction("Preferences…", self)
+        self.preferences_action.setToolTip("Open preferences.")
+        self.preferences_action.triggered.connect(lambda *_: self._show_preferences())
+        menu.addAction(self.preferences_action)
         self.reset_prefs_action = QAction("Reset Preferences", self)
         self.reset_prefs_action.setToolTip("Reset all preferences to defaults and restart.")
         self.reset_prefs_action.triggered.connect(lambda *_: self._reset_preferences())
@@ -213,6 +217,12 @@ class MenusMixin:
         self._startup_check_worker.finished.connect(self._startup_check_worker.deleteLater)
         _log("[thread] startup check worker.start()", flush=True)
         self._startup_check_worker.start()
+
+    def _show_preferences(self):
+        """Opens the preview Preferences window."""
+        from lib.dialogs.settings_dialog import SettingsDialog
+        dlg = SettingsDialog(parent=self)
+        dlg.exec()
 
     def _configure_external_tools(self):
         """Opens the Configure Diff Tool dialog."""
