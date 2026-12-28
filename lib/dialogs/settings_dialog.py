@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
     QCheckBox,
-    QComboBox,
     QDialog,
     QFontComboBox,
     QFrame,
@@ -242,8 +241,8 @@ class SettingsDialog(QDialog):
     # ------------------------------------------------------------------ #
     def _populate_controls(self):
         state = self._state
-        self.theme_combo.setCurrentText(
-            "Dark" if state.theme == "dark" else "Light")
+        self.dark_radio.setChecked(state.theme == "dark")
+        self.light_radio.setChecked(state.theme != "dark")
 
         font_family = state.font_family or "Monospace"
         self.font_combo.setCurrentFont(QFont(font_family, state.font_size))
@@ -283,8 +282,7 @@ class SettingsDialog(QDialog):
 
     def _collect_state(self):
         state = self._state.copy()
-        state.theme = (
-            "dark" if self.theme_combo.currentText() == "Dark" else "light")
+        state.theme = "dark" if self.dark_radio.isChecked() else "light"
 
         current_family = self.font_combo.currentFont().family()
         if current_family == self._initial_combo_font:
@@ -425,24 +423,33 @@ class SettingsDialog(QDialog):
             "Customize the window look and which interface controls are shown.",
         )
 
-        appearance_box, appearance_layout = self._group_box("Theme & Font")
+        self.theme_box, theme_layout = self._group_box("Theme")
+        self.theme_group = QButtonGroup(self)
+        self.light_radio = QRadioButton("Light Theme")
+        self.dark_radio = QRadioButton("Dark Theme")
+        self.light_radio.setChecked(True)
+        self.theme_group.addButton(self.light_radio, 0)
+        self.theme_group.addButton(self.dark_radio, 1)
+        theme_row = QHBoxLayout()
+        theme_row.setSpacing(18)
+        theme_row.addWidget(self.light_radio)
+        theme_row.addWidget(self.dark_radio)
+        theme_row.addStretch()
+        theme_layout.addLayout(theme_row)
+        layout.addWidget(self.theme_box)
+
+        self.font_box, font_layout = self._group_box("Font")
         form = QGridLayout()
         form.setHorizontalSpacing(12)
         form.setVerticalSpacing(8)
 
-        form.addWidget(QLabel("Theme"), 0, 0)
-        self.theme_combo = QComboBox()
-        self.theme_combo.addItems(["Light", "Dark"])
-        self.theme_combo.setMinimumWidth(180)
-        form.addWidget(self.theme_combo, 0, 1)
-
-        form.addWidget(QLabel("Font"), 1, 0)
+        form.addWidget(QLabel("Font"), 0, 0)
         self.font_combo = QFontComboBox()
         self.font_combo.setFontFilters(QFontComboBox.MonospacedFonts)
         self.font_combo.setCurrentFont(QFont("Monospace", 10))
-        form.addWidget(self.font_combo, 1, 1)
+        form.addWidget(self.font_combo, 0, 1)
 
-        form.addWidget(QLabel("Font Size"), 2, 0)
+        form.addWidget(QLabel("Font Size"), 1, 0)
         self.font_size_spin = QSpinBox()
         self.font_size_spin.setRange(6, 32)
         self.font_size_spin.setValue(10)
@@ -450,11 +457,11 @@ class SettingsDialog(QDialog):
         font_size_row = QHBoxLayout()
         font_size_row.addWidget(self.font_size_spin)
         font_size_row.addStretch()
-        form.addLayout(font_size_row, 2, 1)
+        form.addLayout(font_size_row, 1, 1)
 
         form.setColumnStretch(2, 1)
-        appearance_layout.addLayout(form)
-        layout.addWidget(appearance_box)
+        font_layout.addLayout(form)
+        layout.addWidget(self.font_box)
 
         visibility_box, visibility_layout = self._group_box("Visibility")
         visibility_grid = QGridLayout()

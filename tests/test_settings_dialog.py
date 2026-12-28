@@ -11,7 +11,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 try:
     from PySide6.QtCore import QSettings, Qt
-    from PySide6.QtWidgets import QApplication, QDialog, QWidget
+    from PySide6.QtWidgets import (
+        QApplication, QDialog, QFontComboBox, QRadioButton, QWidget,
+    )
     HAS_PYSIDE = True
 except ImportError:
     HAS_PYSIDE = False
@@ -111,6 +113,24 @@ class TestSettingsDialog(unittest.TestCase):
         self.assertNotIn("Repository", browse_items)
         self.assertEqual(browse_dlg.stack.count(), len(browse_items))
 
+    def test_theme_and_font_are_separate_groupboxes(self):
+        self.assertEqual(self.dlg.theme_box.title(), "Theme")
+        self.assertEqual(self.dlg.font_box.title(), "Font")
+        self.assertIsInstance(self.dlg.light_radio, QRadioButton)
+        self.assertIsInstance(self.dlg.dark_radio, QRadioButton)
+        self.assertEqual(self.dlg.light_radio.text(), "Light Theme")
+        self.assertEqual(self.dlg.dark_radio.text(), "Dark Theme")
+        self.assertIn(
+            self.dlg.light_radio,
+            self.dlg.theme_box.findChildren(QRadioButton))
+        self.assertIn(
+            self.dlg.dark_radio,
+            self.dlg.theme_box.findChildren(QRadioButton))
+        self.assertIsNotNone(self.dlg.font_box.findChild(QFontComboBox))
+        self.assertNotIn(
+            self.dlg.font_combo,
+            self.dlg.theme_box.findChildren(QFontComboBox))
+
     def test_visibility_controls_match_existing_options(self):
         expected_labels = [
             label for label, _, _ in self.SettingsDialog.VISIBILITY_OPTIONS
@@ -132,7 +152,8 @@ class TestSettingsDialog(unittest.TestCase):
         self.settings.setValue("difftool/args", "{file2} {file1}")
 
         dlg = self.SettingsDialog(settings=self.settings)
-        self.assertEqual(dlg.theme_combo.currentText(), "Dark")
+        self.assertTrue(dlg.dark_radio.isChecked())
+        self.assertFalse(dlg.light_radio.isChecked())
         self.assertEqual(dlg.font_size_spin.value(), 14)
         self.assertTrue(dlg.visibility_checks["Show Origin"].isChecked())
         self.assertFalse(dlg.auto_check_updates_checkbox.isChecked())
@@ -146,20 +167,21 @@ class TestSettingsDialog(unittest.TestCase):
         self.dlg.visibility_checks["Show Origin"].setChecked(True)
         self.dlg.signoff_default_checkbox.setChecked(True)
         self.dlg.auto_check_updates_checkbox.setChecked(False)
-        self.dlg.theme_combo.setCurrentText("Dark")
+        self.dlg.dark_radio.setChecked(True)
         self.dlg.cancel_btn.click()
 
         fresh = self.SettingsDialog(settings=self.settings)
         self.assertFalse(fresh.visibility_checks["Show Origin"].isChecked())
         self.assertFalse(fresh.signoff_default_checkbox.isChecked())
         self.assertTrue(fresh.auto_check_updates_checkbox.isChecked())
-        self.assertEqual(fresh.theme_combo.currentText(), "Light")
+        self.assertTrue(fresh.light_radio.isChecked())
+        self.assertFalse(fresh.dark_radio.isChecked())
 
     def test_apply_saves_and_updates_parent(self):
         parent = _DummyParent(repo_path=os.path.join(self.tmp, "repo"))
         self.addCleanup(parent.deleteLater)
         dlg = self.SettingsDialog(parent=parent, settings=self.settings)
-        dlg.theme_combo.setCurrentText("Dark")
+        dlg.dark_radio.setChecked(True)
         dlg.font_size_spin.setValue(14)
         dlg.visibility_checks["Show Origin"].setChecked(True)
         dlg.signoff_default_checkbox.setChecked(True)
@@ -183,7 +205,8 @@ class TestSettingsDialog(unittest.TestCase):
 
         # Loaded values reflect the saved settings on the next open.
         reopened = self.SettingsDialog(parent=parent, settings=self.settings)
-        self.assertEqual(reopened.theme_combo.currentText(), "Dark")
+        self.assertTrue(reopened.dark_radio.isChecked())
+        self.assertFalse(reopened.light_radio.isChecked())
         self.assertTrue(reopened.visibility_checks["Show Origin"].isChecked())
         self.assertTrue(reopened.repo_signoff_off_radio.isChecked())
         self.assertFalse(reopened.repo_signoff_on_radio.isChecked())
