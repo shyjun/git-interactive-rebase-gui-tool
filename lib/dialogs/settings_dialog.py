@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -86,6 +87,7 @@ class SettingsDialog(QDialog):
         builders = {
             "Appearance": self._build_appearance_page,
             "Commit": self._build_commit_page,
+            "External Tools": self._build_external_tools_page,
             "Repository": self._build_repository_page,
         }
         for category in self.CATEGORIES:
@@ -278,6 +280,79 @@ class SettingsDialog(QDialog):
             "Repositories can override this default from the Repository page."))
         layout.addWidget(signoff_box)
         layout.addStretch()
+
+    # ------------------------------------------------------------------ #
+    # External Tools
+    # ------------------------------------------------------------------ #
+    def _build_external_tools_page(self):
+        layout = self._add_page(
+            "External Tools",
+            "External Tools",
+            "Configure external tools used for viewing diffs.",
+        )
+
+        tools_box, tools_layout = self._group_box("Diff tool")
+        self.difftool_group = QButtonGroup(self)
+
+        self.none_radio = QRadioButton("Not configured")
+        self.none_radio.setChecked(True)
+        self.difftool_group.addButton(self.none_radio, 0)
+        tools_layout.addWidget(self.none_radio)
+        none_desc = self._hint("External difftool integration is disabled.")
+        tools_layout.addWidget(self._indent(none_desc))
+
+        tools_layout.addWidget(self._separator())
+
+        self.git_radio = QRadioButton("Use Git configured difftool")
+        self.difftool_group.addButton(self.git_radio, 1)
+        tools_layout.addWidget(self.git_radio)
+        git_status = self._hint("Git difftool: (detected when wired)")
+        tools_layout.addWidget(self._indent(git_status))
+
+        tools_layout.addWidget(self._separator())
+
+        self.custom_radio = QRadioButton("Use custom command")
+        self.difftool_group.addButton(self.custom_radio, 2)
+        tools_layout.addWidget(self.custom_radio)
+
+        command_row = QHBoxLayout()
+        command_row.setContentsMargins(22, 0, 0, 0)
+        command_row.addWidget(QLabel("Command:"))
+        self.command_edit = QLineEdit()
+        self.command_edit.setPlaceholderText("e.g. kdiff3, code, diffmerge")
+        command_row.addWidget(self.command_edit, 1)
+        tools_layout.addLayout(command_row)
+
+        args_row = QHBoxLayout()
+        args_row.setContentsMargins(22, 0, 0, 0)
+        args_row.addWidget(QLabel("Arguments:"))
+        self.args_edit = QLineEdit()
+        self.args_edit.setPlaceholderText("{file1} {file2}")
+        args_row.addWidget(self.args_edit, 1)
+        tools_layout.addLayout(args_row)
+
+        example = self._hint("Example: kdiff3 {file1} {file2}")
+        tools_layout.addWidget(self._indent(example))
+
+        # Local preview behavior only: enable custom fields when selected.
+        for radio in (self.none_radio, self.git_radio, self.custom_radio):
+            radio.toggled.connect(self._update_difftool_preview)
+        self._update_difftool_preview()
+
+        layout.addWidget(tools_box)
+        layout.addStretch()
+
+    @staticmethod
+    def _separator():
+        sep = QFrame()
+        sep.setFrameShape(QFrame.HLine)
+        sep.setFrameShadow(QFrame.Sunken)
+        return sep
+
+    def _update_difftool_preview(self):
+        is_custom = self.custom_radio.isChecked()
+        self.command_edit.setEnabled(is_custom)
+        self.args_edit.setEnabled(is_custom)
 
     # ------------------------------------------------------------------ #
     # Repository
