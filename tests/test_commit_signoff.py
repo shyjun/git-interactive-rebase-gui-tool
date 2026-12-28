@@ -144,7 +144,7 @@ class TestSignoffDialogCheckbox(SignoffRepoFixture):
 
         dlg = NewCommitMessageDialog(
             "Commit", "Message", "msg", repo_path=self.repo,
-            show_signoff=True,
+            show_signoff=True, signoff_default=False,
         )
         self.addCleanup(dlg.deleteLater)
         self.assertIsNotNone(dlg.signoff_checkbox)
@@ -179,6 +179,77 @@ class TestSignoffDialogCheckbox(SignoffRepoFixture):
         self.assertIsNotNone(dlg.signoff_checkbox)
         self.assertFalse(dlg.signoff_checkbox.isEnabled())
         dlg.signoff_checkbox.setChecked(True)
+        self.assertFalse(dlg.get_signoff())
+
+    def test_checkbox_uses_global_default_and_repo_override(self):
+        try:
+            from PySide6.QtCore import QSettings
+        except ImportError:
+            self.skipTest("PySide6 not available")
+        from lib.dialogs.commit_message_dialogs import NewCommitMessageDialog
+        from lib.preferences import Preferences, save_preferences
+
+        settings_dir = tempfile.mkdtemp(prefix="signoff_settings_")
+        self.addCleanup(shutil.rmtree, settings_dir, True)
+        settings = QSettings(
+            os.path.join(settings_dir, "settings.ini"), QSettings.IniFormat)
+
+        with mock.patch(
+            "lib.settings_store.tool_settings", return_value=settings,
+        ):
+            save_preferences(
+                settings, Preferences(signoff_default=True), repo_path=self.repo)
+            dlg = NewCommitMessageDialog(
+                "Commit", "Message", "msg", repo_path=self.repo,
+                show_signoff=True,
+            )
+            self.assertIsNotNone(dlg.signoff_checkbox)
+            self.assertTrue(dlg.signoff_checkbox.isChecked())
+            self.assertTrue(dlg.get_signoff())
+            dlg.deleteLater()
+
+            # Repository override off wins over the global on default.
+            save_preferences(
+                settings,
+                Preferences(signoff_default=True, repo_signoff_override="off"),
+                repo_path=self.repo,
+            )
+            dlg = NewCommitMessageDialog(
+                "Commit", "Message", "msg", repo_path=self.repo,
+                show_signoff=True,
+            )
+            self.assertFalse(dlg.signoff_checkbox.isChecked())
+            self.assertFalse(dlg.get_signoff())
+            dlg.deleteLater()
+
+            # Repository override on wins over the global off default.
+            save_preferences(
+                settings,
+                Preferences(signoff_default=False, repo_signoff_override="on"),
+                repo_path=self.repo,
+            )
+            dlg = NewCommitMessageDialog(
+                "Commit", "Message", "msg", repo_path=self.repo,
+                show_signoff=True,
+            )
+            self.assertTrue(dlg.signoff_checkbox.isChecked())
+            self.assertTrue(dlg.get_signoff())
+            dlg.deleteLater()
+
+    def test_missing_identity_stays_unchecked_even_with_default_on(self):
+        from lib.dialogs.commit_message_dialogs import NewCommitMessageDialog
+
+        with mock.patch(
+            "lib.dialogs.commit_message_dialogs.get_signoff_identity",
+            return_value=None,
+        ):
+            dlg = NewCommitMessageDialog(
+                "Commit", "Message", "msg", repo_path=self.repo,
+                show_signoff=True, signoff_default=True,
+            )
+        self.addCleanup(dlg.deleteLater)
+        self.assertFalse(dlg.signoff_checkbox.isChecked())
+        self.assertFalse(dlg.signoff_checkbox.isEnabled())
         self.assertFalse(dlg.get_signoff())
 
 

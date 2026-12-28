@@ -67,9 +67,11 @@ class TestSettingsDialog(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.settings = QSettings(
             os.path.join(self.tmp, "settings.ini"), QSettings.IniFormat)
+        self.repo_path = os.path.join(self.tmp, "repo")
         from lib.dialogs.settings_dialog import SettingsDialog
         self.SettingsDialog = SettingsDialog
-        self.dlg = self.SettingsDialog(settings=self.settings)
+        self.dlg = self.SettingsDialog(
+            repo_path=self.repo_path, settings=self.settings)
 
     def test_sidebar_categories_and_pages(self):
         sidebar_items = [
@@ -88,6 +90,25 @@ class TestSettingsDialog(unittest.TestCase):
         for row in range(self.dlg.sidebar.count()):
             self.dlg.sidebar.setCurrentRow(row)
             self.assertEqual(self.dlg.stack.currentIndex(), row)
+
+    def test_repository_page_requires_editable_repository(self):
+        standalone = self.SettingsDialog(settings=self.settings)
+        standalone_items = [
+            standalone.sidebar.item(i).text()
+            for i in range(standalone.sidebar.count())
+        ]
+        self.assertNotIn("Repository", standalone_items)
+
+        parent = _DummyParent(scope="browse", browse_mode=True)
+        self.addCleanup(parent.deleteLater)
+        parent.repo_path = self.repo_path
+        browse_dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        browse_items = [
+            browse_dlg.sidebar.item(i).text()
+            for i in range(browse_dlg.sidebar.count())
+        ]
+        self.assertNotIn("Repository", browse_items)
+        self.assertEqual(browse_dlg.stack.count(), len(browse_items))
 
     def test_visibility_controls_match_existing_options(self):
         expected_labels = [
