@@ -18,6 +18,7 @@ Reorder commits
 Squash commits:
 	with above/below
 	selective squash
+	sign off checkbox in squash dialogs
 ------
 Split commits:
 	drop changes from 1 file from this commit
@@ -43,3 +44,27 @@ Rebase options:
 ------
 show local branches
 copy to clipboard
+Configure menu
+	Show/Hide: Show Author, Reset Column Widths
+	Preferences window
+		Appearance (Theme/Font/Visibility)
+		Commit (sign-off default)
+		External Tools
+		Updates
+		Repository (per-repo sign-off override)
+		Advanced (Reset Preferences)
+	Reset Preferences
+------
+Branch housekeeping
+	context menu: Create Branch Here… (no checkout)
+	Repo → Branches… window
+		current branch indicator
+		Switch to, Browse branch, Rename…, Delete Branch
+		safety: rebase/viewer guards
+		force delete confirmation for unmerged branches
+------
+Sign off
+	default checkbox state: repo override → global default → off
+	works in commit, amend, rephrase, squash dialogs
+	disabled when git identity not configured
+	Preferences: Commit page (global), Repository page (override)
