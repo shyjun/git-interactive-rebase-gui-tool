@@ -1,21 +1,36 @@
-"""Tests for the preview-only Preferences window and its menu entry."""
+"""Tests for the Preferences window and its menu entry."""
 
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 try:
+    from PySide6.QtCore import QSettings
     from PySide6.QtWidgets import QApplication, QWidget
     HAS_PYSIDE = True
 except ImportError:
     HAS_PYSIDE = False
 
 
-class TestSettingsDialogPreview(unittest.TestCase):
-    """Visual scaffold checks: categories, controls, and no persistence."""
+class _DummyParent(QWidget):
+    def __init__(self, repo_path=None, scope="main", browse_mode=False):
+        super().__init__()
+        self.repo_path = repo_path
+        self.settings_scope = scope
+        self.browse_mode = browse_mode
+        self.applied = []
+
+    def apply_preferences(self, prefs):
+        self.applied.append(prefs)
+
+
+class TestSettingsDialog(unittest.TestCase):
+    """Load/apply/cancel behavior of the Preferences window."""
 
     @classmethod
     def setUpClass(cls):
@@ -25,9 +40,13 @@ class TestSettingsDialogPreview(unittest.TestCase):
     def setUp(self):
         if not HAS_PYSIDE:
             self.skipTest("PySide6 not available")
+        self.tmp = tempfile.mkdtemp(prefix="settings_dialog_")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.settings = QSettings(
+            os.path.join(self.tmp, "settings.ini"), QSettings.IniFormat)
         from lib.dialogs.settings_dialog import SettingsDialog
         self.SettingsDialog = SettingsDialog
-        self.dlg = SettingsDialog()
+        self.dlg = self.SettingsDialog(settings=self.settings)
 
     def test_sidebar_categories_and_pages(self):
         sidebar_items = [
@@ -57,22 +76,95 @@ class TestSettingsDialogPreview(unittest.TestCase):
                 self.dlg.visibility_checks[label].isChecked(), default_checked)
         self.assertIn("Reset Column Widths", self.dlg.reset_columns_btn.text())
 
-    def test_controls_do_not_read_or_write_settings(self):
-        with patch("lib.settings_store.tool_settings") as mocked_settings:
-            dlg = self.SettingsDialog()
-            dlg.visibility_checks["Show Origin"].setChecked(True)
-            dlg.signoff_default_checkbox.setChecked(True)
-            dlg.auto_check_updates_checkbox.setChecked(False)
-            dlg.theme_combo.setCurrentText("Dark")
-            dlg.ok_btn.click()
-            mocked_settings.assert_not_called()
+    def test_populates_controls_from_settings(self):
+        self.settings.setValue("theme", "dark")
+        self.settings.setValue("font_size", 14)
+        self.settings.setValue("main/show_origin_options", True)
+        self.settings.setValue("startup/auto_check_updates", False)
+        self.settings.setValue("commit/signoff_by_default", True)
+        self.settings.setValue("difftool/mode", "custom")
+        self.settings.setValue("difftool/command", "meld")
+        self.settings.setValue("difftool/args", "{file2} {file1}")
 
-        # A fresh dialog still shows the static defaults, not the toggles.
-        fresh = self.SettingsDialog()
+        dlg = self.SettingsDialog(settings=self.settings)
+        self.assertEqual(dlg.theme_combo.currentText(), "Dark")
+        self.assertEqual(dlg.font_size_spin.value(), 14)
+        self.assertTrue(dlg.visibility_checks["Show Origin"].isChecked())
+        self.assertFalse(dlg.auto_check_updates_checkbox.isChecked())
+        self.assertTrue(dlg.signoff_default_checkbox.isChecked())
+        self.assertTrue(dlg.custom_radio.isChecked())
+        self.assertEqual(dlg.command_edit.text(), "meld")
+        self.assertTrue(dlg.command_edit.isEnabled())
+        self.assertTrue(dlg.args_edit.isEnabled())
+
+    def test_cancel_discards_changes(self):
+        self.dlg.visibility_checks["Show Origin"].setChecked(True)
+        self.dlg.signoff_default_checkbox.setChecked(True)
+        self.dlg.auto_check_updates_checkbox.setChecked(False)
+        self.dlg.theme_combo.setCurrentText("Dark")
+        self.dlg.cancel_btn.click()
+
+        fresh = self.SettingsDialog(settings=self.settings)
         self.assertFalse(fresh.visibility_checks["Show Origin"].isChecked())
         self.assertFalse(fresh.signoff_default_checkbox.isChecked())
         self.assertTrue(fresh.auto_check_updates_checkbox.isChecked())
         self.assertEqual(fresh.theme_combo.currentText(), "Light")
+
+    def test_apply_saves_and_updates_parent(self):
+        parent = _DummyParent(repo_path=os.path.join(self.tmp, "repo"))
+        self.addCleanup(parent.deleteLater)
+        dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        dlg.theme_combo.setCurrentText("Dark")
+        dlg.font_size_spin.setValue(14)
+        dlg.visibility_checks["Show Origin"].setChecked(True)
+        dlg.signoff_default_checkbox.setChecked(True)
+        dlg.auto_check_updates_checkbox.setChecked(False)
+        dlg.repo_signoff_off_radio.setChecked(True)
+        dlg.apply_btn.click()
+
+        self.assertTrue(dlg.isVisible() is False)  # Apply stays open.
+        self.assertEqual(self.settings.value("theme"), "dark")
+        self.assertEqual(self.settings.value("font_size", 0, type=int), 14)
+        self.assertTrue(self.settings.value(
+            "main/show_origin_options", False, type=bool))
+        self.assertTrue(self.settings.value(
+            "commit/signoff_by_default", False, type=bool))
+        self.assertFalse(self.settings.value(
+            "startup/auto_check_updates", True, type=bool))
+        self.assertEqual(len(parent.applied), 1)
+        state = parent.applied[0]
+        self.assertEqual(state.theme, "dark")
+        self.assertEqual(state.repo_signoff_override, "off")
+
+        # Loaded values reflect the saved settings on the next open.
+        reopened = self.SettingsDialog(parent=parent, settings=self.settings)
+        self.assertEqual(reopened.theme_combo.currentText(), "Dark")
+        self.assertTrue(reopened.visibility_checks["Show Origin"].isChecked())
+        self.assertTrue(reopened.repo_signoff_off_radio.isChecked())
+        self.assertFalse(reopened.repo_signoff_on_radio.isChecked())
+
+    def test_reset_column_widths_applies_with_apply(self):
+        parent = _DummyParent()
+        self.addCleanup(parent.deleteLater)
+        dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        self.settings.setValue("main/col_width_author", 240)
+        dlg.reset_columns_btn.click()
+        self.assertEqual(
+            self.settings.value("main/col_width_author", 0, type=int), 240)
+        dlg.apply_btn.click()
+        self.assertEqual(
+            self.settings.value("main/col_width_author", 0, type=int), 120)
+        self.assertTrue(parent.applied[0].reset_column_widths)
+
+    def test_browse_mode_locks_mutating_visibility_options(self):
+        parent = _DummyParent(scope="browse", browse_mode=True)
+        self.addCleanup(parent.deleteLater)
+        dlg = self.SettingsDialog(parent=parent, settings=self.settings)
+        for label in ("Show Origin", "Show Rebase", "Show Multi-Select"):
+            checkbox = dlg.visibility_checks[label]
+            self.assertFalse(checkbox.isChecked())
+            self.assertFalse(checkbox.isEnabled())
+        self.assertTrue(dlg.visibility_checks["Show Stats"].isEnabled())
 
     def test_difftool_custom_fields_toggle_locally(self):
         self.assertTrue(self.dlg.none_radio.isChecked())
@@ -193,7 +285,7 @@ class TestConfigureMenuPreferencesEntry(unittest.TestCase):
         self.assertEqual(harness.preferences_action.text(), "Preferences…")
 
     def test_preferences_action_opens_dialog(self):
-        harness, menu = self._build_menu()
+        harness, _menu = self._build_menu()
         with patch(
             "lib.dialogs.settings_dialog.SettingsDialog.exec",
             return_value=0,
