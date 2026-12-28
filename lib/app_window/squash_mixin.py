@@ -48,11 +48,15 @@ class SquashMixin:
             msg_above = get_full_commit_message(self.repo_path, sha_above)
             msg_current = get_full_commit_message(self.repo_path, sha_current)
 
-            dialog = SquashDialog(sha_above, msg_above, sha_current, msg_current, self.current_font_size, self.current_font_family, self)
+            dialog = SquashDialog(
+                sha_above, msg_above, sha_current, msg_current,
+                self.current_font_size, self.current_font_family, self,
+                repo_path=self.repo_path)
             if dialog.exec() == QDialog.Accepted:
                 final_msg = dialog.get_message()
+                signoff = dialog.get_signoff()
                 _log(f"Preparing to squash {sha_above} into {sha_current}...")
-                self.perform_squash(sha_above, final_msg)
+                self.perform_squash(sha_above, final_msg, signoff=signoff)
             else:
                 _log(f"Cancelled squash {sha_above} into {sha_current}.")
         except Exception as e:
@@ -76,11 +80,15 @@ class SquashMixin:
             msg_current = get_full_commit_message(self.repo_path, sha_current)
             msg_below = get_full_commit_message(self.repo_path, sha_below)
 
-            dialog = SquashDialog(sha_current, msg_current, sha_below, msg_below, self.current_font_size, self.current_font_family, self, default_radio=2)
+            dialog = SquashDialog(
+                sha_current, msg_current, sha_below, msg_below,
+                self.current_font_size, self.current_font_family, self,
+                default_radio=2, repo_path=self.repo_path)
             if dialog.exec() == QDialog.Accepted:
                 final_msg = dialog.get_message()
+                signoff = dialog.get_signoff()
                 _log(f"Preparing to squash {sha_current} into {sha_below}...")
-                self.perform_squash(sha_current, final_msg)
+                self.perform_squash(sha_current, final_msg, signoff=signoff)
             else:
                 _log(f"Cancelled squash {sha_current} into {sha_below}.")
         except Exception as e:
@@ -96,7 +104,7 @@ class SquashMixin:
         if hasattr(self, "update_side_diff"):
             self.update_side_diff()
 
-    def perform_squash(self, sha_to_squash, final_msg):
+    def perform_squash(self, sha_to_squash, final_msg, signoff=False):
         """Executes the squash using unified rebase logic."""
         if not self._check_not_viewer_mode():
             return
@@ -115,8 +123,12 @@ class SquashMixin:
 
             # Use final_msg for the rebase - we associate it with the SHA being squashed
             # so the amend happens right after the squash command in the todo list.
-            if self.run_interactive_rebase(current_shas, squash_shas=[sha_to_squash],
-                                          rephrase_map={sha_to_squash: final_msg}):
+            if self.run_interactive_rebase(
+                current_shas,
+                squash_shas=[sha_to_squash],
+                rephrase_map={sha_to_squash: final_msg},
+                signoff_shas=[sha_to_squash] if signoff else None,
+            ):
                 self.load_history()
                 self._select_commit_row(target_row)
                 new_head = self.get_head_sha()
@@ -502,18 +514,29 @@ class SquashMixin:
             rephrase_sha = selected_shas[0]
 
             # Open the N-option message selection dialog directly
-            dialog = MultiSquashDialog(sha_msg_pairs, self.current_font_size, self.current_font_family, self)
+            dialog = MultiSquashDialog(
+                sha_msg_pairs, self.current_font_size, self.current_font_family,
+                self, repo_path=self.repo_path)
             if dialog.exec() != QDialog.Accepted:
                 return  # finally block handles cleanup
 
             final_msg = dialog.get_message()
+            signoff = dialog.get_signoff()
 
             # Build all SHAs list from current view; after squashing, the combined
             # commit sits at the topmost selected commit's row.
             all_shas = self.get_commit_shas()
             target_row = all_shas.index(rephrase_sha) if rephrase_sha in all_shas else None
 
-            if self.run_interactive_rebase(all_shas, squash_shas=squash_shas, rephrase_map={rephrase_sha: final_msg}, progress_title="Squashing Commits", progress_text="Squashing selected commits together. Please wait..."):
+            if self.run_interactive_rebase(
+                all_shas,
+                squash_shas=squash_shas,
+                rephrase_map={rephrase_sha: final_msg},
+                signoff_shas=[rephrase_sha] if signoff else None,
+                progress_title="Squashing Commits",
+                progress_text=(
+                    "Squashing selected commits together. Please wait..."),
+            ):
                 self.exit_multi_select_mode()
                 self.load_history()
                 self._select_commit_row(target_row)
