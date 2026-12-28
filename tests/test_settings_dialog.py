@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -55,3 +56,18 @@ class TestSettingsDialogPreview(unittest.TestCase):
             self.assertEqual(
                 self.dlg.visibility_checks[label].isChecked(), default_checked)
         self.assertIn("Reset Column Widths", self.dlg.reset_columns_btn.text())
+
+    def test_controls_do_not_read_or_write_settings(self):
+        with patch("lib.settings_store.tool_settings") as mocked_settings:
+            dlg = self.SettingsDialog()
+            dlg.visibility_checks["Show Origin"].setChecked(True)
+            dlg.signoff_default_checkbox.setChecked(True)
+            dlg.theme_combo.setCurrentText("Dark")
+            dlg.ok_btn.click()
+            mocked_settings.assert_not_called()
+
+        # A fresh dialog still shows the static defaults, not the toggles.
+        fresh = self.SettingsDialog()
+        self.assertFalse(fresh.visibility_checks["Show Origin"].isChecked())
+        self.assertFalse(fresh.signoff_default_checkbox.isChecked())
+        self.assertEqual(fresh.theme_combo.currentText(), "Light")
