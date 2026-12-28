@@ -94,6 +94,7 @@ A Python-based Git Interactive Rebase GUI tool to visually manage commit history
 * **Rebase onto**: One-click `git rebase main` / `git rebase master`, or rebase onto any branch/SHA you type.
 * **Origin helpers**: `git fetch` / `git pull` / `git pull --rebase` via the **Pull** strategy dialog (with automatic conflict pre-check), `git reset --hard origin/<branch>`, and `git push` (`--force` / `--force-with-lease`) — see [Origin Operations](#-origin-operations).
 * **Stash management**: Unstaged changes at startup can be **stashed**, **committed** (per file or all at once), **amended into HEAD**, or **discarded**. The app-created stash is tracked and offered for pop at exit, with conflict warnings before doing so.
+* **Commit sign-off (`git commit -s`)**: Commit, amend, and rephrase message dialogs include an unchecked **Sign off** checkbox that adds a `Signed-off-by: Name <email>` trailer using the repository's Git identity. If `user.name` / `user.email` is missing, the checkbox is disabled with a clear message. Existing trailers are preserved and Git avoids duplicating your own sign-off. (A persistent “sign off by default” setting is planned later.)
 * **Commit Selectively**: Instead of committing everything at once, choose exactly what to commit from the unstaged-changes dialog:
   * Per-file **checkboxes** with `+N -M` stats; the bottom pane previews the **combined diff** of the checked files, with separator lines between files (like the main diff pane)
   * **Commit Selected Files** — a single commit containing only the checked files
