@@ -12,6 +12,7 @@ from PySide6.QtGui import QFont
 # pyrefly: ignore [missing-import]
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QButtonGroup,
     QCheckBox,
     QComboBox,
     QDialog,
@@ -24,6 +25,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSpinBox,
     QStackedWidget,
@@ -81,9 +83,17 @@ class SettingsDialog(QDialog):
         self.stack = QStackedWidget()
         right.addWidget(self.stack, 1)
 
-        self._build_appearance_page()
-        for category in self.CATEGORIES[1:]:
-            self._build_placeholder_page(category)
+        builders = {
+            "Appearance": self._build_appearance_page,
+            "Commit": self._build_commit_page,
+            "Repository": self._build_repository_page,
+        }
+        for category in self.CATEGORIES:
+            builder = builders.get(category)
+            if builder is not None:
+                builder()
+            else:
+                self._build_placeholder_page(category)
 
         self.sidebar.currentRowChanged.connect(self.stack.setCurrentIndex)
         self.sidebar.setCurrentRow(0)
@@ -237,4 +247,70 @@ class SettingsDialog(QDialog):
         visibility_layout.addLayout(reset_row)
         layout.addWidget(visibility_box)
 
+        layout.addStretch()
+
+    # ------------------------------------------------------------------ #
+    # Commit
+    # ------------------------------------------------------------------ #
+    def _build_commit_page(self):
+        layout = self._add_page(
+            "Commit",
+            "Commit",
+            "Defaults for commit messages and sign-off behavior.",
+        )
+
+        signoff_box, signoff_layout = self._group_box("Sign-off")
+        self.signoff_default_checkbox = QCheckBox(
+            "Sign off commits by default")
+        self.signoff_default_checkbox.setToolTip(
+            "Start commit-message dialogs with Sign off checked.")
+        self.signoff_default_checkbox.setChecked(False)
+        signoff_layout.addWidget(self.signoff_default_checkbox)
+
+        signoff_layout.addWidget(self._hint(
+            "Adds a Signed-off-by trailer using Git's user.name and user.email."))
+        preview = QLabel("Signed-off-by: Name <email>")
+        preview.setStyleSheet(
+            "font-weight: normal; color: gray; font-family: monospace;")
+        signoff_layout.addWidget(self._indent(preview))
+
+        signoff_layout.addWidget(self._hint(
+            "Repositories can override this default from the Repository page."))
+        layout.addWidget(signoff_box)
+        layout.addStretch()
+
+    # ------------------------------------------------------------------ #
+    # Repository
+    # ------------------------------------------------------------------ #
+    def _build_repository_page(self):
+        layout = self._add_page(
+            "Repository",
+            "Repository",
+            "Overrides that apply only to the currently open repository.",
+        )
+
+        signoff_box, signoff_layout = self._group_box("Commit sign-off")
+        signoff_layout.addWidget(self._hint(
+            "Use the global default or override sign-off behavior for this "
+            "repository."))
+
+        self.repo_signoff_group = QButtonGroup(self)
+        self.repo_inherit_radio = QRadioButton(
+            "Use global default (currently Off)")
+        self.repo_inherit_radio.setChecked(True)
+        self.repo_signoff_group.addButton(self.repo_inherit_radio, 0)
+        signoff_layout.addWidget(self.repo_inherit_radio)
+
+        self.repo_signoff_on_radio = QRadioButton("Always sign off")
+        self.repo_signoff_group.addButton(self.repo_signoff_on_radio, 1)
+        signoff_layout.addWidget(self.repo_signoff_on_radio)
+
+        self.repo_signoff_off_radio = QRadioButton("Never sign off")
+        self.repo_signoff_group.addButton(self.repo_signoff_off_radio, 2)
+        signoff_layout.addWidget(self.repo_signoff_off_radio)
+
+        layout.addWidget(signoff_box)
+        layout.addWidget(self._hint(
+            "Other repository-specific settings will appear here as they "
+            "become available."))
         layout.addStretch()
