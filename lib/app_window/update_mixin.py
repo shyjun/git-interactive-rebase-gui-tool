@@ -22,10 +22,23 @@ from lib.app_window.helpers import _log
 
 
 class UpdateMixin:
-    def handle_check_for_updates(self):
-        """Checks for updates from the remote repository."""
+    def handle_check_for_updates(self, parent=None, on_status=None):
+        """Checks for updates from the remote repository.
+
+        ``parent`` is the dialog/widget to anchor dialogs to (defaults to the
+        main window); ``on_status`` optionally receives status transitions.
+        """
         REPO_URL = GIT_REPO_URL.removeprefix("git+")
         UPDATE_URL = "https://github.com/shyjun/git-interactive-rebase-gui-tool?tab=readme-ov-file#-staying-updated"
+        ui_parent = parent or self
+
+        def _set_status(state, remote_sha=None):
+            self._set_update_status(state, remote_sha)
+            if on_status is not None:
+                try:
+                    on_status(state, remote_sha)
+                except RuntimeError:
+                    pass
 
         # BUG-13 fix: prevent concurrent check/update workers by disabling
         # the action while it is already in flight.
@@ -68,13 +81,13 @@ class UpdateMixin:
         # 3. If no version info found, show manual update help
         if not local_sha or local_sha.strip().lower() in ("unknown", ""):
             self._update_in_flight = False
-            self._set_update_status("failed")
+            _set_status("failed")
             msg = (
                 "<b>Version Check Unavailable</b><br><br>"
                 "Could not determine your current version (missing .git folder and app_version.json).<br><br>"
                 f"Please check the <a href='{UPDATE_URL}'>Staying Updated</a> section in README for update instructions."
             )
-            box = QMessageBox(self)
+            box = QMessageBox(ui_parent)
             box.setWindowTitle("Check for Updates")
             box.setText(msg)
             box.setTextFormat(Qt.RichText)
@@ -84,8 +97,9 @@ class UpdateMixin:
             return
 
         # 4. Proceed with Remote check
-        self._set_update_status("checking")
-        self.progress_dialog = ProgressDialog("Checking for Updates", "Connecting to GitHub...", self)
+        _set_status("checking")
+        self.progress_dialog = ProgressDialog(
+            "Checking for Updates", "Connecting to GitHub...", ui_parent)
 
         # BUG-9 fix: use tool_dir (a valid directory) as cwd, not self.repo_path
         # (the user's repository), which is semantically wrong and fragile.
@@ -98,17 +112,17 @@ class UpdateMixin:
                 self.progress_dialog.close()
 
             if not success or not stdout.strip():
-                self._set_update_status("failed")
-                QMessageBox.warning(self, "Check Failed", "Could not check for updates. Please check your internet connection.")
+                _set_status("failed")
+                QMessageBox.warning(ui_parent, "Check Failed", "Could not check for updates. Please check your internet connection.")
                 return
 
             remote_sha = stdout.split()[0]
 
             if local_sha and remote_sha and (remote_sha == local_sha or remote_sha.startswith(local_sha) or local_sha.startswith(remote_sha)):
-                self._set_update_status("up_to_date")
-                QMessageBox.information(self, "No Updates", f"You are already using the latest version. ({local_sha[:8]})")
+                _set_status("up_to_date")
+                QMessageBox.information(ui_parent, "No Updates", f"You are already using the latest version. ({local_sha[:8]})")
             else:
-                self._set_update_status("available", remote_sha)
+                _set_status("available", remote_sha)
                 cmd = build_update_command(tool_dir, is_pip=not is_git_install)
                 msg = (
                     "<b>Update Available!</b><br><br>"
@@ -117,7 +131,7 @@ class UpdateMixin:
                     f"<code>{cmd}</code><br><br>"
                     "After updating, the tool must be restarted for changes to take effect."
                 )
-                box = QMessageBox(self)
+                box = QMessageBox(ui_parent)
                 box.setWindowTitle("Update Available")
                 box.setText(msg)
                 box.setTextFormat(Qt.RichText)
@@ -131,20 +145,25 @@ class UpdateMixin:
                 clicked = box.clickedButton()
                 if clicked == copy_button:
                     QApplication.clipboard().setText(cmd)
-                    QMessageBox.information(self, "Copied", f"Command copied to clipboard:\n\n{cmd}")
+                    QMessageBox.information(
+                        ui_parent, "Copied",
+                        f"Command copied to clipboard:\n\n{cmd}")
                 elif clicked == update_button:
-                    self._run_self_update(tool_dir)
+                    self._run_self_update(
+                        tool_dir, parent=ui_parent, on_status=on_status)
 
         self.worker.git_finished.connect(on_check_finished)
         _log("[thread] update check worker.start()")
         self.worker.start()
         self.progress_dialog.exec()
 
-    def _run_self_update(self, tool_dir):
+    def _run_self_update(self, tool_dir, parent=None, on_status=None):
         """Performs the in-app self-update with a progress dialog."""
+        ui_parent = parent or self
         # BUG-13 fix: mark in-flight so a second invocation is blocked.
         self._update_in_flight = True
-        self.update_progress_dialog = ProgressDialog("Updating Tool", "Updating to the latest version...", self)
+        self.update_progress_dialog = ProgressDialog(
+            "Updating Tool", "Updating to the latest version...", ui_parent)
         self.update_worker = SelfUpdateWorker(tool_dir)
 
         def on_update_finished(ok, message):
@@ -154,12 +173,22 @@ class UpdateMixin:
 
             if ok:
                 self._set_update_status("restart_required")
+                if on_status is not None:
+                    try:
+                        on_status("restart_required", None)
+                    except RuntimeError:
+                        pass
                 QMessageBox.information(
-                    self, "Update Successful",
+                    ui_parent, "Update Successful",
                     f"{message}\n\nPlease restart the tool to apply the update."
                 )
             else:
-                QMessageBox.critical(self, "Update Failed", message)
+                if on_status is not None:
+                    try:
+                        on_status("failed", None)
+                    except RuntimeError:
+                        pass
+                QMessageBox.critical(ui_parent, "Update Failed", message)
 
         self.update_worker.update_finished.connect(on_update_finished)
         _log("[thread] update self-update worker.start()")

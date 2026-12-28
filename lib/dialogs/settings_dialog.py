@@ -355,6 +355,64 @@ class SettingsDialog(QDialog):
         self.reset_columns_btn.setToolTip(
             "Column widths will reset when you click Apply or OK.")
 
+    def _on_check_now(self):
+        parent = self.parent()
+        if parent is None or not hasattr(parent, "handle_check_for_updates"):
+            self.update_status_label.setText("Update check unavailable.")
+            return
+        if getattr(parent, "_update_in_flight", False):
+            self.update_status_label.setText(
+                "A check is already in progress.")
+            return
+        self.check_now_btn.setEnabled(False)
+        self.update_status_label.setText("Checking for updates…")
+        parent.handle_check_for_updates(
+            parent=self, on_status=self._on_update_status)
+
+    def _on_update_status(self, state, remote_sha=None):
+        messages = {
+            "checking": ("Checking for updates…", False),
+            "up_to_date": ("Up to date.", True),
+            "failed": ("Check failed.", True),
+            "restart_required": (
+                "Restart required to apply update.", True),
+        }
+        if state == "available":
+            text = (
+                f"Update available: {remote_sha[:8]}"
+                if remote_sha else "Update available."
+            )
+            enabled = True
+        else:
+            text, enabled = messages.get(
+                state, ("Not checked yet.", True))
+        try:
+            self.update_status_label.setText(text)
+            self.check_now_btn.setEnabled(enabled)
+        except RuntimeError:
+            pass
+
+    def _on_reset_preferences(self):
+        parent = self.parent()
+        if parent is not None and hasattr(parent, "_reset_preferences"):
+            if parent._reset_preferences(parent=self):
+                self.accept()
+            return
+
+        reply = QMessageBox.warning(
+            self, "Reset Preferences",
+            "This will reset all preferences to defaults and restart the "
+            "app.\nContinue?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+        from lib.settings_store import clear_all_settings
+        clear_all_settings()
+        from lib.app_window.helpers import _relaunch
+        _relaunch()
+        self.accept()
+
     # ------------------------------------------------------------------ #
     # Appearance
     # ------------------------------------------------------------------ #
@@ -547,6 +605,7 @@ class SettingsDialog(QDialog):
 
         row = QHBoxLayout()
         self.check_now_btn = QPushButton("Check now")
+        self.check_now_btn.clicked.connect(self._on_check_now)
         self.update_status_label = QLabel("Not checked yet.")
         self.update_status_label.setStyleSheet(
             "font-weight: normal; color: gray;")
@@ -609,6 +668,8 @@ class SettingsDialog(QDialog):
             "application. Repository-specific settings are managed "
             "separately."))
         self.reset_preferences_btn = QPushButton("Reset Preferences…")
+        self.reset_preferences_btn.clicked.connect(
+            self._on_reset_preferences)
         reset_row = QHBoxLayout()
         reset_row.addWidget(self.reset_preferences_btn)
         reset_row.addStretch()

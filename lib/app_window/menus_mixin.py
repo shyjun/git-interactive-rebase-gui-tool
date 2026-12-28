@@ -252,20 +252,21 @@ class MenusMixin:
             self.update_font()
             self._propagate_browse_font()
 
-    def _reset_preferences(self):
+    def _reset_preferences(self, parent=None):
         """Clear all QSettings and restart with defaults."""
         from PySide6.QtWidgets import QMessageBox
         reply = QMessageBox.warning(
-            self, "Reset Preferences",
+            parent or self, "Reset Preferences",
             "This will reset all preferences to defaults and restart the app.\nContinue?",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if reply != QMessageBox.Yes:
-            return
+            return False
         from lib.settings_store import clear_all_settings
         clear_all_settings()
         from lib.app_window.helpers import _relaunch
         _relaunch()
+        return True
 
     def _build_repo_menu(self):
         """Builds the Repo button's menu: View PR Diff / View a Commit /
