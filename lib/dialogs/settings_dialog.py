@@ -8,16 +8,24 @@ settings persistence or the main window yet.
 # pyrefly: ignore [missing-import]
 from PySide6.QtCore import QSize, Qt
 # pyrefly: ignore [missing-import]
+from PySide6.QtGui import QFont
+# pyrefly: ignore [missing-import]
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QCheckBox,
+    QComboBox,
     QDialog,
+    QFontComboBox,
     QFrame,
+    QGridLayout,
+    QGroupBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
     QListWidgetItem,
     QPushButton,
     QScrollArea,
+    QSpinBox,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -34,6 +42,19 @@ class SettingsDialog(QDialog):
         "Updates",
         "Repository",
         "Advanced",
+    )
+
+    VISIBILITY_OPTIONS = (
+        ("Show Origin", False, "Show origin markers."),
+        ("Show Rebase", False, "Show rebase markers."),
+        ("Show Multi-Select", True,
+         "Show controls for squashing, marking, dropping, or moving commits."),
+        ("Show Local Branches", True, "Show local branch markers."),
+        ("Show Tags", False, "Show tag markers."),
+        ("Show Stats", True, "Show per-commit line stats."),
+        ("Show Date", True, "Show commit dates."),
+        ("Show Author", True, "Show commit author names."),
+        ("Show Diffs", True, "Show or hide the right-side diff panel."),
     )
 
     def __init__(self, parent=None):
@@ -60,7 +81,8 @@ class SettingsDialog(QDialog):
         self.stack = QStackedWidget()
         right.addWidget(self.stack, 1)
 
-        for category in self.CATEGORIES:
+        self._build_appearance_page()
+        for category in self.CATEGORIES[1:]:
             self._build_placeholder_page(category)
 
         self.sidebar.currentRowChanged.connect(self.stack.setCurrentIndex)
@@ -124,6 +146,95 @@ class SettingsDialog(QDialog):
         self.stack.addWidget(scroll)
         return layout
 
+    @staticmethod
+    def _group_box(title):
+        box = QGroupBox(title)
+        box_layout = QVBoxLayout(box)
+        box_layout.setContentsMargins(12, 10, 12, 12)
+        box_layout.setSpacing(8)
+        return box, box_layout
+
+    @staticmethod
+    def _hint(text):
+        label = QLabel(text)
+        label.setWordWrap(True)
+        label.setStyleSheet(
+            "font-weight: normal; color: gray; font-size: 11px;")
+        return label
+
+    @staticmethod
+    def _indent(widget, left=22):
+        widget.setContentsMargins(left, 0, 0, 0)
+        return widget
+
     def _build_placeholder_page(self, category):
         layout = self._add_page(category, category, "Preview page.")
+        layout.addStretch()
+
+    # ------------------------------------------------------------------ #
+    # Appearance
+    # ------------------------------------------------------------------ #
+    def _build_appearance_page(self):
+        layout = self._add_page(
+            "Appearance",
+            "Appearance",
+            "Customize the window look and which interface controls are shown.",
+        )
+
+        appearance_box, appearance_layout = self._group_box("Theme & Font")
+        form = QGridLayout()
+        form.setHorizontalSpacing(12)
+        form.setVerticalSpacing(8)
+
+        form.addWidget(QLabel("Theme"), 0, 0)
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItems(["Light", "Dark"])
+        self.theme_combo.setMinimumWidth(180)
+        form.addWidget(self.theme_combo, 0, 1)
+
+        form.addWidget(QLabel("Font"), 1, 0)
+        self.font_combo = QFontComboBox()
+        self.font_combo.setFontFilters(QFontComboBox.MonospacedFonts)
+        self.font_combo.setCurrentFont(QFont("Monospace", 10))
+        form.addWidget(self.font_combo, 1, 1)
+
+        form.addWidget(QLabel("Font Size"), 2, 0)
+        self.font_size_spin = QSpinBox()
+        self.font_size_spin.setRange(6, 32)
+        self.font_size_spin.setValue(10)
+        self.font_size_spin.setFixedWidth(80)
+        font_size_row = QHBoxLayout()
+        font_size_row.addWidget(self.font_size_spin)
+        font_size_row.addStretch()
+        form.addLayout(font_size_row, 2, 1)
+
+        form.setColumnStretch(2, 1)
+        appearance_layout.addLayout(form)
+        layout.addWidget(appearance_box)
+
+        visibility_box, visibility_layout = self._group_box("Visibility")
+        visibility_grid = QGridLayout()
+        visibility_grid.setHorizontalSpacing(18)
+        visibility_grid.setVerticalSpacing(8)
+
+        self.visibility_checks = {}
+        for index, (label, default_checked, tooltip) in enumerate(
+                self.VISIBILITY_OPTIONS):
+            checkbox = QCheckBox(label)
+            checkbox.setToolTip(tooltip)
+            checkbox.setChecked(default_checked)
+            self.visibility_checks[label] = checkbox
+            visibility_grid.addWidget(checkbox, index % 5, index // 5)
+
+        visibility_layout.addLayout(visibility_grid)
+
+        self.reset_columns_btn = QPushButton("Reset Column Widths")
+        self.reset_columns_btn.setToolTip(
+            "Reset author, stats, and date column widths to defaults.")
+        reset_row = QHBoxLayout()
+        reset_row.addWidget(self.reset_columns_btn)
+        reset_row.addStretch()
+        visibility_layout.addLayout(reset_row)
+        layout.addWidget(visibility_box)
+
         layout.addStretch()

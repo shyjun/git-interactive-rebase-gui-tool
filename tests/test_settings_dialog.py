@@ -45,3 +45,13 @@ class TestSettingsDialogPreview(unittest.TestCase):
         for row in range(self.dlg.sidebar.count()):
             self.dlg.sidebar.setCurrentRow(row)
             self.assertEqual(self.dlg.stack.currentIndex(), row)
+
+    def test_visibility_controls_match_existing_options(self):
+        expected_labels = [
+            label for label, _, _ in self.SettingsDialog.VISIBILITY_OPTIONS
+        ]
+        self.assertEqual(list(self.dlg.visibility_checks), expected_labels)
+        for label, default_checked, _ in self.SettingsDialog.VISIBILITY_OPTIONS:
+            self.assertEqual(
+                self.dlg.visibility_checks[label].isChecked(), default_checked)
+        self.assertIn("Reset Column Widths", self.dlg.reset_columns_btn.text())
