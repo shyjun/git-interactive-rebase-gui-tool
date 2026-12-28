@@ -1134,7 +1134,7 @@ class UIMixin:
                 self._toggle_treewise_file_list()
 
     def _handle_restart_if_updated(self):
-        """Hidden shortcut (Ctrl+Shift+F5): check if the tool's repo has new commits
+        """Hidden shortcut (Ctrl+F9): check if the tool's repo has new commits
         and optionally restart with the latest version."""
         _log("[restart] shortcut triggered")
         if not getattr(self, 'is_running_from_repo', False):
