@@ -61,29 +61,48 @@ def _shas_match(first, second):
     )
 
 
-def _is_ancestor(tool_dir, ancestor_sha, descendant_sha):
-    """True when *ancestor_sha* is an ancestor of *descendant_sha*."""
+def _ancestry_state(tool_dir, ancestor_sha, descendant_sha):
+    """Return ``"ancestor"``, ``"not_ancestor"``, or ``"unknown"``.
+
+    Only git's exit code 0 (yes) and 1 (no) are trusted. Missing objects,
+    shallow-clone history, timeouts and other errors are ``"unknown"`` so
+    callers can fail closed instead of treating uncertainty as "not ahead".
+    """
     ancestor_sha = str(ancestor_sha or "").strip()
     descendant_sha = str(descendant_sha or "").strip()
     if not tool_dir or not ancestor_sha or not descendant_sha:
-        return False
-    ok, _, _ = _run_capture(
-        tool_dir,
-        ["git", "merge-base", "--is-ancestor", ancestor_sha, descendant_sha],
-        timeout=10,
-    )
-    return ok
+        return "unknown"
+    try:
+        result = subprocess.run(
+            ["git", "merge-base", "--is-ancestor",
+             ancestor_sha, descendant_sha],
+            cwd=tool_dir, capture_output=True, text=True,
+            encoding='utf-8', errors='replace', timeout=10,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    if result.returncode == 0:
+        return "ancestor"
+    if result.returncode == 1:
+        return "not_ancestor"
+    return "unknown"
 
 
 def local_contains_remote_commit(tool_dir, remote_sha, local_sha):
-    """True when *remote_sha* is already included in *local_sha*'s history.
+    """Whether *remote_sha* is included in *local_sha*'s history.
 
-    Used for git-checkout installs so a developer running unpushed local
-    commits ahead of the remote is not told an older remote commit is an
-    update. Returns False when the SHAs are missing/invalid or the ancestry
-    cannot be determined (e.g. a shallow clone without the remote object).
+    Returns True when included, False when it is definitely not included,
+    and None when ancestry cannot be determined (invalid/missing SHAs,
+    shallow clone, git error). Used for git-checkout installs so a developer
+    running unpushed local commits ahead of the remote is not told an older
+    remote commit is an update, and so self-update can fail closed on None.
     """
-    return _is_ancestor(tool_dir, remote_sha, local_sha)
+    state = _ancestry_state(tool_dir, remote_sha, local_sha)
+    if state == "ancestor":
+        return True
+    if state == "not_ancestor":
+        return False
+    return None
 
 
 def _read_version_sha():
@@ -322,7 +341,24 @@ def perform_self_update(tool_dir, report=None):
 
     if _shas_match(local_sha, remote_sha):
         return True, f"You are already using the latest version. ({local_sha[:8]})"
-    if local_contains_remote_commit(tool_dir, remote_sha, local_sha):
+
+    contains_remote = local_contains_remote_commit(
+        tool_dir, remote_sha, local_sha)
+    if contains_remote is None:
+        _log.info(
+            "[update] Could not determine whether local checkout contains "
+            "remote %s (local=%s); refusing reset",
+            remote_sha[:8], local_sha[:8],
+        )
+        return False, (
+            "Could not determine how the tool's local clone relates to the "
+            "remote, so it was not updated.\n\n"
+            f"Local:  {local_sha[:8]}\n"
+            f"Remote: {remote_sha[:8]}\n\n"
+            "Your local commits were left untouched. This can happen in a "
+            "shallow clone or when Git cannot read one of the commits."
+        )
+    if contains_remote:
         _log.info(
             "[update] Local checkout already contains remote commit %s; "
             "skipping reset (local=%s)",
@@ -333,7 +369,21 @@ def perform_self_update(tool_dir, report=None):
     # A reset is only safe when the local checkout is a strict ancestor of
     # the remote tip (a fast-forward update). If local and remote have both
     # moved, resetting would discard local commits, so refuse instead.
-    if not _is_ancestor(tool_dir, local_sha, remote_sha):
+    local_in_remote = _ancestry_state(tool_dir, local_sha, remote_sha)
+    if local_in_remote == "unknown":
+        _log.info(
+            "[update] Could not determine local ancestry against remote %s "
+            "(local=%s); refusing reset",
+            remote_sha[:8], local_sha[:8],
+        )
+        return False, (
+            "Could not determine how the tool's local clone relates to the "
+            "remote, so it was not updated.\n\n"
+            f"Local:  {local_sha[:8]}\n"
+            f"Remote: {remote_sha[:8]}\n\n"
+            "Your local commits were left untouched."
+        )
+    if local_in_remote != "ancestor":
         _log.info(
             "[update] Local checkout has diverged from remote %s "
             "(local=%s, remote=%s); refusing reset",

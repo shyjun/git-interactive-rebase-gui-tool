@@ -5,6 +5,7 @@ import shlex
 import tempfile
 import shutil
 import subprocess
+from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # Import lib.app_window first, matching the app's import order: importing
@@ -133,10 +134,70 @@ class TestPerformSelfUpdate(unittest.TestCase):
             local_contains_remote_commit(self.tool, remote_tip, local_tip))
         self.assertFalse(
             local_contains_remote_commit(self.tool, local_tip, remote_tip))
-        self.assertFalse(
+        self.assertIsNone(
             local_contains_remote_commit(self.tool, "0" * 40, local_tip))
-        self.assertFalse(
+        self.assertIsNone(
             local_contains_remote_commit(self.tool, remote_tip, ""))
+
+    def test_unknown_local_containment_stops_self_update(self):
+        self._publish_first_commit()
+        with open(os.path.join(self.tool, "local.txt"), "w") as f:
+            f.write("unpushed local work\n")
+        self._git(self.tool, "add", ".")
+        self._git(self.tool, "commit", "-qm", "local work")
+        local_tip = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+        with mock.patch(
+            "lib.git_helpers.update.local_contains_remote_commit",
+            return_value=None,
+        ):
+            ok, message = perform_self_update(self.tool)
+
+        self.assertFalse(ok)
+        self.assertIn("Could not determine", message)
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+                capture_output=True, text=True,
+            ).stdout.strip(),
+            local_tip,
+        )
+        self.assertTrue(os.path.exists(os.path.join(self.tool, "local.txt")))
+
+    def test_unknown_fast_forward_ancestry_stops_self_update(self):
+        self._publish_first_commit()
+        self._publish_new_commit()
+        before = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+        with (
+            mock.patch(
+                "lib.git_helpers.update.local_contains_remote_commit",
+                return_value=False,
+            ),
+            mock.patch(
+                "lib.git_helpers.update._ancestry_state",
+                return_value="unknown",
+            ),
+        ):
+            ok, message = perform_self_update(self.tool)
+
+        self.assertFalse(ok)
+        self.assertIn("Could not determine", message)
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+                capture_output=True, text=True,
+            ).stdout.strip(),
+            before,
+        )
+        with open(os.path.join(self.tool, "file.txt")) as f:
+            self.assertEqual(f.read(), "one\n")
 
     def test_local_ahead_of_remote_is_not_reset(self):
         self._publish_first_commit()
