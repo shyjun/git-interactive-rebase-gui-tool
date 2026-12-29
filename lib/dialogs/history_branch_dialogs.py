@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 
 from lib.git_helpers import (
     commit_exists,
@@ -545,12 +545,13 @@ class BranchesDialog(QDialog):
     browse_requested = Signal(str)
 
     def __init__(self, repo_path, font_size=10, font_family=None,
-                 can_modify=True, parent=None):
+                 can_modify=True, parent=None, can_modify_provider=None):
         super().__init__(parent)
         self.repo_path = repo_path
         self.font_size = font_size
         self.font_family = font_family
-        self.can_modify = can_modify
+        self.can_modify = bool(can_modify)
+        self._can_modify_provider = can_modify_provider
         self.branches = []
         self._is_dark = getattr(parent, "is_dark_theme", True)
         self.setWindowTitle("Branches")
@@ -563,21 +564,10 @@ class BranchesDialog(QDialog):
         layout.setContentsMargins(12, 12, 12, 12)
         layout.setSpacing(8)
 
-        header_text = (
-            "Local and remote-tracking branches in this repository. Local "
-            "branches can be switched, renamed, or deleted; remote branches "
-            "can be browsed or checked out as local tracking branches. The "
-            "current branch cannot be deleted."
-        )
-        if not self.can_modify:
-            header_text += (
-                "<br><i>Rename, delete, and switch are disabled in read-only "
-                "mode or while a rebase is in progress. Browsing remains "
-                "available.</i>"
-            )
-        self.header = QLabel(header_text)
+        self.header = QLabel()
         self.header.setTextFormat(Qt.RichText)
         self.header.setWordWrap(True)
+        self._update_header_text()
         layout.addWidget(self.header)
 
         self.table = QTableWidget(0, 4)
@@ -684,6 +674,44 @@ class BranchesDialog(QDialog):
         self.browse_btn.setEnabled(False)
         self.rename_btn.setEnabled(False)
         self.delete_btn.setEnabled(False)
+
+    def _update_header_text(self):
+        header_text = (
+            "Local and remote-tracking branches in this repository. Local "
+            "branches can be switched, renamed, or deleted; remote branches "
+            "can be browsed or checked out as local tracking branches. The "
+            "current branch cannot be deleted."
+        )
+        if not self.can_modify:
+            header_text += (
+                "<br><i>Rename, delete, and switch are disabled in read-only "
+                "mode or while a rebase is in progress. Browsing remains "
+                "available.</i>"
+            )
+        self.header.setText(header_text)
+
+    def set_can_modify(self, can_modify):
+        can_modify = bool(can_modify)
+        changed = can_modify != self.can_modify
+        self.can_modify = can_modify
+        if changed:
+            self._update_header_text()
+        self._update_buttons()
+
+    def refresh_state(self):
+        """Refresh branch list and modify permissions when activated/shown."""
+        if self._can_modify_provider is not None:
+            self.set_can_modify(self._can_modify_provider())
+        self.refresh()
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        self.refresh_state()
+
+    def changeEvent(self, event):
+        if event.type() == QEvent.WindowActivate:
+            self.refresh_state()
+        super().changeEvent(event)
 
     def _selected_name(self):
         selected = self.selected_branch

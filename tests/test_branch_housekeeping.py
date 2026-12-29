@@ -457,6 +457,39 @@ class TestBranchesDialog(BranchRepoFixture):
         self.assertTrue(dlg.browse_btn.isEnabled())
         self.assertIn("disabled", dlg.header.text().lower())
 
+    def test_dialog_refresh_state_updates_permissions_from_provider(self):
+        from lib.dialogs import BranchesDialog
+
+        _git(self.repo, "branch", "topic", self.root_sha)
+        editable = [True]
+        dlg = BranchesDialog(
+            self.repo,
+            can_modify=True,
+            can_modify_provider=lambda: editable[0],
+        )
+        self.addCleanup(dlg.deleteLater)
+        dlg.table.selectRow(self._row_for(dlg, "topic"))
+        self.assertTrue(dlg.rename_btn.isEnabled())
+        self.assertTrue(dlg.delete_btn.isEnabled())
+        self.assertTrue(dlg.switch_btn.isEnabled())
+        self.assertNotIn("disabled", dlg.header.text().lower())
+
+        editable[0] = False
+        dlg.refresh_state()
+        self.assertFalse(dlg.rename_btn.isEnabled())
+        self.assertFalse(dlg.delete_btn.isEnabled())
+        self.assertFalse(dlg.switch_btn.isEnabled())
+        self.assertTrue(dlg.browse_btn.isEnabled())
+        self.assertIn("disabled", dlg.header.text().lower())
+
+        editable[0] = True
+        dlg.refresh_state()
+        self.assertTrue(dlg.rename_btn.isEnabled())
+        self.assertTrue(dlg.delete_btn.isEnabled())
+        self.assertTrue(dlg.switch_btn.isEnabled())
+        self.assertTrue(dlg.browse_btn.isEnabled())
+        self.assertNotIn("disabled", dlg.header.text().lower())
+
 
 @unittest.skipUnless(HAS_PYSIDE, "PySide6 not available")
 class TestBranchWindowHandler(BranchRepoFixture):
@@ -477,9 +510,7 @@ class TestBranchWindowHandler(BranchRepoFixture):
         host.update_window_title = mock.MagicMock()
         return host
 
-    def test_handler_opens_window_and_refreshes_on_change(self):
-        created = []
-
+    def _fake_dialog_class(self, created):
         class _FakeDialog:
             def __init__(self, *args, **kwargs):
                 self.args = args
@@ -487,12 +518,20 @@ class TestBranchWindowHandler(BranchRepoFixture):
                 self.changed = mock.MagicMock()
                 self.switch_requested = mock.MagicMock()
                 self.browse_requested = mock.MagicMock()
+                self.finished = mock.MagicMock()
                 self.accept = mock.MagicMock()
+                self.setModal = mock.MagicMock()
+                self.show = mock.MagicMock()
+                self.refresh_state = mock.MagicMock()
+                self.raise_ = mock.MagicMock()
+                self.activateWindow = mock.MagicMock()
                 created.append(self)
 
-            def exec(self):
-                return 0
+        return _FakeDialog
 
+    def test_handler_opens_modeless_window_and_refreshes_on_change(self):
+        created = []
+        _FakeDialog = self._fake_dialog_class(created)
         host = self._host()
         with mock.patch(
             "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
@@ -505,6 +544,13 @@ class TestBranchWindowHandler(BranchRepoFixture):
         self.assertEqual(dlg.args[0], self.repo)
         self.assertTrue(dlg.kwargs["can_modify"])
         self.assertIs(dlg.kwargs["parent"], host)
+        provider = dlg.kwargs["can_modify_provider"]
+        self.assertIs(provider.__self__, host)
+        self.assertEqual(
+            provider.__func__, host._branches_can_modify.__func__)
+        dlg.setModal.assert_called_once_with(False)
+        dlg.show.assert_called_once()
+        self.assertIs(host.branches_dialog, dlg)
         callback = dlg.changed.connect.call_args[0][0]
         callback()
         host.load_history.assert_called_once()
@@ -512,17 +558,7 @@ class TestBranchWindowHandler(BranchRepoFixture):
 
     def test_handler_disables_modify_in_viewer_mode_or_during_rebase(self):
         created = []
-
-        class _FakeDialog:
-            def __init__(self, *args, **kwargs):
-                self.kwargs = kwargs
-                self.changed = mock.MagicMock()
-                self.switch_requested = mock.MagicMock()
-                self.browse_requested = mock.MagicMock()
-                created.append(self)
-
-            def exec(self):
-                return 0
+        _FakeDialog = self._fake_dialog_class(created)
 
         with mock.patch(
             "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
@@ -544,18 +580,7 @@ class TestBranchWindowHandler(BranchRepoFixture):
 
     def test_handler_routes_switch_and_browse_and_closes_after_switch(self):
         created = []
-
-        class _FakeDialog:
-            def __init__(self, *args, **kwargs):
-                self.changed = mock.MagicMock()
-                self.switch_requested = mock.MagicMock()
-                self.browse_requested = mock.MagicMock()
-                self.accept = mock.MagicMock()
-                created.append(self)
-
-            def exec(self):
-                return 0
-
+        _FakeDialog = self._fake_dialog_class(created)
         host = self._host()
         host.handle_checkout_branch = mock.MagicMock(return_value=True)
         host.handle_browse_branch = mock.MagicMock(return_value=True)
@@ -583,12 +608,46 @@ class TestBranchWindowHandler(BranchRepoFixture):
             branch_name="other")
         dlg.accept.assert_not_called()
 
-        # Browse closes the modal Branches dialog first, then opens the viewer.
+        # Browse opens a read-only viewer without closing the Branches window.
         dlg.accept.reset_mock()
+        dlg.refresh_state.reset_mock()
         browse_cb("topic")
-        dlg.accept.assert_called_once()
         host.handle_browse_branch.assert_called_once_with(
             branch_name="topic")
+        dlg.accept.assert_not_called()
+        dlg.refresh_state.assert_not_called()
+
+        # If browsing fails (e.g. a stale entry), refresh the branch list.
+        host.handle_browse_branch.return_value = False
+        browse_cb("gone")
+        dlg.refresh_state.assert_called_once()
+
+    def test_handler_reuses_open_modeless_window_and_clears_on_finish(self):
+        created = []
+        _FakeDialog = self._fake_dialog_class(created)
+        host = self._host()
+        with mock.patch(
+            "lib.app_window.branch_mixin.BranchesDialog", _FakeDialog,
+        ), mock.patch(
+            "lib.app_window.branch_mixin.rebase_in_progress",
+            return_value=False,
+        ):
+            host.handle_branches()
+            dlg = created[0]
+            host.handle_branches()
+            self.assertEqual(len(created), 1)
+            self.assertIs(host.branches_dialog, dlg)
+            self.assertGreaterEqual(dlg.refresh_state.call_count, 1)
+            self.assertGreaterEqual(dlg.show.call_count, 2)
+            self.assertGreaterEqual(dlg.raise_.call_count, 1)
+            self.assertGreaterEqual(dlg.activateWindow.call_count, 2)
+
+            finish_cb = dlg.finished.connect.call_args[0][0]
+            finish_cb()
+            self.assertIsNone(host.branches_dialog)
+            host.handle_branches()
+        self.assertEqual(len(created), 2)
+        self.assertIs(host.branches_dialog, created[1])
 
 
 if __name__ == "__main__":

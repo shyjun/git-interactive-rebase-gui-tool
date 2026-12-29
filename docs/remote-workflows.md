@@ -167,6 +167,7 @@ The same flow works for a uniquely matching short name. Checkout still requires 
   - **Browse branch** is enabled and opens a read-only history window for that remote branch.
   - **Rename…** and **Delete Branch** are disabled.
 - In read-only/viewer mode and during a rebase, the existing guards still apply: switching/renaming/deleting are disabled, while browsing remains available.
+- The window is non-modal: **Browse branch** opens a read-only history viewer while keeping the Branches window open, and the list and modify permissions refresh whenever the Branches window is activated again. Opening **Repo → Branches…** while it is already open raises the existing window instead of creating another one.
 
 ---
 

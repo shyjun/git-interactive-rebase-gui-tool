@@ -1683,7 +1683,7 @@ Manage local branches and browse/check out remote-tracking branches: create, swi
 
 ### Branches Window (Repo → Branches…)
 
-**Description:** Open **Repo → Branches…** to see a dialog listing every local branch plus every remote-tracking branch from all configured remotes (for example `origin/*` and `upstream/*`). The window is modal; it closes automatically when switching branches, browse, or when you press Close.
+**Description:** Open **Repo → Branches…** to see a non-modal window listing every local branch plus every remote-tracking branch from all configured remotes (for example `origin/*` and `upstream/*`). It stays open while you click **Browse branch**, so you can open read-only history windows for multiple branches without reopening it; it closes automatically when switching branches or when you press Close. Reopening **Repo → Branches…** while it is open raises and refreshes the existing window instead of creating a duplicate.
 
 **Columns:**
 
@@ -1702,7 +1702,7 @@ Manage local branches and browse/check out remote-tracking branches: create, swi
 |--------|----------|
 | **Refresh** | Reloads the local and remote branch list from the repository. |
 | **Switch to** | Uses the standard checkout flow (`handle_checkout_branch`) — checks for clean working tree, confirms, runs `git checkout`, re-bases undo/redo and reset targets for the new branch, closes the Branches window on success. Selecting a **remote** row creates a local tracking branch (`git checkout -t <remote>/<branch>`) and refuses if the local branch already exists. **Disabled** for the current branch, in read-only mode, and during a rebase. |
-| **Browse branch** | Closes the modal window first, then opens a read-only history window for the selected branch (default limit 50 commits). Works for both local and remote branches. **Always enabled** even in read-only mode and during a rebase. |
+| **Browse branch** | Opens a read-only history window for the selected branch (default limit 50 commits) while keeping the Branches window open, so you can browse several branches from it. Works for both local and remote branches. **Always enabled** even in read-only mode and during a rebase. |
 | **Rename…** | Prompts with an inline dialog, validates the new name (no duplicate, valid ref-format). Only one rename per open window and it refreshes the list after success. **Disabled** for remote rows, in read-only mode, and during a rebase. |
 | **Delete Branch** | First asks for confirmation. Safe delete (`git branch -d`) — if the branch is not fully merged, a second dialog asks **Force delete?** before using `git branch -D`. The current branch cannot be selected or deleted; remote rows are also excluded. **Disabled** for remote rows, in read-only mode, and during a rebase. |
 | **Close** | Dismisses the window. |
