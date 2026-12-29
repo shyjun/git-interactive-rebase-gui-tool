@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
 )
 from lib.git_helpers import (
     _is_git_install,
+    _shas_match,
     build_update_command,
     GIT_REPO_URL,
     local_contains_remote_commit,
@@ -23,20 +24,6 @@ from lib.app_window.helpers import _log
 
 
 class UpdateMixin:
-    @staticmethod
-    def _sha_matches(first, second):
-        """True when two SHAs identify the same commit (allowing short/full)."""
-        if not first or not second:
-            return False
-        first = str(first).strip()
-        second = str(second).strip()
-        return (
-            bool(first and second)
-            and (first == second
-                 or first.startswith(second)
-                 or second.startswith(first))
-        )
-
     def _running_version_sha(self):
         """The version loaded at startup, i.e. the code this process runs."""
         full = getattr(self, "start_time_tool_full_head", None)
@@ -154,7 +141,7 @@ class UpdateMixin:
 
             remote_sha = stdout.split()[0].strip()
 
-            if self._sha_matches(running_sha, remote_sha):
+            if _shas_match(running_sha, remote_sha):
                 _set_status("up_to_date")
                 QMessageBox.information(
                     ui_parent, "No Updates",
@@ -175,8 +162,8 @@ class UpdateMixin:
                     f"You are already using the latest version. ({running_sha[:8]})")
             elif (
                 disk_sha
-                and self._sha_matches(disk_sha, remote_sha)
-                and not self._sha_matches(disk_sha, running_sha)
+                and _shas_match(disk_sha, remote_sha)
+                and not _shas_match(disk_sha, running_sha)
             ):
                 _set_status("restart_required", remote_sha)
                 QMessageBox.information(

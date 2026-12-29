@@ -14,10 +14,22 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import lib.app_window.helpers  # noqa: F401
 from lib.git_helpers import (
     _detect_default_branch,
+    _shas_match,
     build_update_command,
     local_contains_remote_commit,
     perform_self_update,
 )
+
+
+class TestShasMatch(unittest.TestCase):
+    def test_matches_exact_and_abbreviated_shas(self):
+        full = "5205107a" + "b" * 32
+        self.assertTrue(_shas_match(full, full))
+        self.assertTrue(_shas_match(full, full[:8]))
+        self.assertTrue(_shas_match(full[:8], full))
+        self.assertFalse(_shas_match(full, "9f3c2d1e" + "c" * 32))
+        self.assertFalse(_shas_match(full, ""))
+        self.assertFalse(_shas_match(None, full))
 
 
 class TestBuildUpdateCommand(unittest.TestCase):

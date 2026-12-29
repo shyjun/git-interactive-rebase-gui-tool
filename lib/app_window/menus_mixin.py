@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 from lib.git_helpers import (
+    _shas_match,
     get_commit_files,
     local_contains_remote_commit,
 )
@@ -172,11 +173,7 @@ class MenusMixin:
             self._set_update_status("failed")
             return
         local_head = self.start_time_tool_full_head
-        if local_head and remote_sha and (
-            remote_sha == local_head
-            or remote_sha.startswith(local_head)
-            or local_head.startswith(remote_sha)
-        ):
+        if _shas_match(local_head, remote_sha):
             _log(f"[startup_check] already latest ({remote_sha[:8]})", flush=True)
             self._set_update_status("up_to_date")
         elif (
