@@ -148,6 +148,7 @@ from .update import (
     _read_version_sha,
     _write_app_version,
     _detect_default_branch,
+    local_contains_remote_commit,
     build_update_command,
     perform_self_update,
 )

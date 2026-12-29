@@ -340,6 +340,8 @@ This project is actively under development, with new features and improvements a
 
 The version shown in the status bar, Help dialog, and update checks is the **running version** loaded when the session started. If the source checkout or pip package is updated outside the app while it is running, **Check for updates** compares against that running version: when the on-disk copy already matches GitHub it reports **Update downloaded — restart to load `<sha>`** instead of claiming no update is available.
 
+For a Git checkout, update checks also use commit ancestry: if your local checkout is ahead of GitHub (for example, while developing with unpushed commits), the older remote commit is already included in your history, so the check treats it as **No Updates / Up to date** instead of reporting a false update. The self-update path also refuses to reset a checkout that already contains the remote commit. Pip installs have no local Git history and continue to compare version SHAs.
+
 #### Automatic startup check
 
 The status bar always shows the running tool's version, for example **Version: c45afba**. By default, the tool checks for updates in the background when it starts, and the status indicator reflects each state:

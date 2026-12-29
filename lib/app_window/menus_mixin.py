@@ -10,7 +10,10 @@ from PySide6.QtWidgets import (
     QMenu,
     QMessageBox,
 )
-from lib.git_helpers import get_commit_files
+from lib.git_helpers import (
+    get_commit_files,
+    local_contains_remote_commit,
+)
 from lib.app_window.helpers import (
     _log,
     add_open_with_system_default_action,
@@ -169,8 +172,26 @@ class MenusMixin:
             self._set_update_status("failed")
             return
         local_head = self.start_time_tool_full_head
-        if local_head and remote_sha and (remote_sha == local_head or remote_sha.startswith(local_head) or local_head.startswith(remote_sha)):
+        if local_head and remote_sha and (
+            remote_sha == local_head
+            or remote_sha.startswith(local_head)
+            or local_head.startswith(remote_sha)
+        ):
             _log(f"[startup_check] already latest ({remote_sha[:8]})", flush=True)
+            self._set_update_status("up_to_date")
+        elif (
+            local_head
+            and remote_sha
+            and getattr(self, "_tool_repo_path", None)
+            and local_contains_remote_commit(
+                self._tool_repo_path, remote_sha, local_head)
+        ):
+            _log(
+                f"[startup_check] local checkout already contains remote "
+                f"{remote_sha[:8]} (running={local_head[:8]}); "
+                "treating as up to date",
+                flush=True,
+            )
             self._set_update_status("up_to_date")
         else:
             local_display = self.start_time_tool_head[:8] if self.start_time_tool_head else "pip"

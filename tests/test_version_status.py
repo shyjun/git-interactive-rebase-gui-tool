@@ -3,6 +3,7 @@
 import os
 import sys
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # Import lib.app_window first, matching the app's import order.
@@ -114,6 +115,21 @@ class TestVersionStatus(unittest.TestCase):
         self.win._handle_startup_update_result("9f3c2d1e" + "c" * 32)
         self.assertFalse(self.win.update_label.isHidden())
         self.assertIn("Update available: 9f3c2d1e", self.win.update_label.text())
+
+    def test_startup_result_local_checkout_ahead_is_up_to_date(self):
+        local = "5205107a" + "b" * 32
+        remote = "9f3c2d1e" + "c" * 32
+        self.win.start_time_tool_full_head = local
+        self.win._tool_repo_path = os.path.dirname(os.path.dirname(__file__))
+        with patch(
+            "lib.app_window.menus_mixin.local_contains_remote_commit",
+            return_value=True,
+        ) as contains:
+            self.win._handle_startup_update_result(remote)
+        self.assertFalse(self.win.update_label.isHidden())
+        self.assertIn("Up to date", self.win.update_label.text())
+        contains.assert_called_once_with(
+            self.win._tool_repo_path, remote, local)
 
     def test_startup_result_failure(self):
         self.win._handle_startup_update_result("")

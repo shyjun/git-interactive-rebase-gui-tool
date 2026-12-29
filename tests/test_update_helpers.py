@@ -11,7 +11,11 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # lib.git_helpers first hits a package-init cycle (git_helpers -> core ->
 # app_window.helpers -> app_window.__init__ -> init_mixin -> git_helpers).
 import lib.app_window.helpers  # noqa: F401
-from lib.git_helpers import build_update_command, perform_self_update
+from lib.git_helpers import (
+    build_update_command,
+    local_contains_remote_commit,
+    perform_self_update,
+)
 
 
 class TestBuildUpdateCommand(unittest.TestCase):
@@ -108,6 +112,55 @@ class TestPerformSelfUpdate(unittest.TestCase):
         ok, message = perform_self_update(self.tool)
         self.assertTrue(ok)
         self.assertIn("latest version", message)
+
+    def test_local_contains_remote_commit_detects_ancestry(self):
+        self._publish_first_commit()
+        remote_tip = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+        with open(os.path.join(self.tool, "local.txt"), "w") as f:
+            f.write("unpushed local work\n")
+        self._git(self.tool, "add", ".")
+        self._git(self.tool, "commit", "-qm", "local work")
+        local_tip = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+        self.assertTrue(
+            local_contains_remote_commit(self.tool, remote_tip, local_tip))
+        self.assertFalse(
+            local_contains_remote_commit(self.tool, local_tip, remote_tip))
+        self.assertFalse(
+            local_contains_remote_commit(self.tool, "0" * 40, local_tip))
+        self.assertFalse(
+            local_contains_remote_commit(self.tool, remote_tip, ""))
+
+    def test_local_ahead_of_remote_is_not_reset(self):
+        self._publish_first_commit()
+        with open(os.path.join(self.tool, "local.txt"), "w") as f:
+            f.write("unpushed local work\n")
+        self._git(self.tool, "add", ".")
+        self._git(self.tool, "commit", "-qm", "local work")
+        local_tip = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+        ok, message = perform_self_update(self.tool)
+        self.assertTrue(ok, message)
+        self.assertIn("latest version", message)
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+                capture_output=True, text=True,
+            ).stdout.strip(),
+            local_tip,
+        )
+        self.assertTrue(
+            os.path.exists(os.path.join(self.tool, "local.txt")))
 
     def test_report_callback_receives_progress_lines_in_order(self):
         self._publish_first_commit()

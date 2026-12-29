@@ -77,7 +77,8 @@ class TestUpdateCheckRunningVersion(unittest.TestCase):
     def setUp(self):
         _FakeWorker.instances.clear()
 
-    def _run_check(self, running_full, disk_full, remote_full):
+    def _run_check(self, running_full, disk_full, remote_full,
+                   local_contains=False):
         win = _UpdateHarness(running_full)
         self.addCleanup(win.deleteLater)
         statuses = []
@@ -88,6 +89,10 @@ class TestUpdateCheckRunningVersion(unittest.TestCase):
             ),
             patch.object(
                 win, "_disk_version_sha", return_value=disk_full,
+            ),
+            patch(
+                "lib.app_window.update_mixin.local_contains_remote_commit",
+                return_value=local_contains,
             ),
             patch(
                 "lib.app_window.update_mixin.GitWorker", _FakeWorker,
@@ -144,6 +149,55 @@ class TestUpdateCheckRunningVersion(unittest.TestCase):
         self.assertEqual(statuses[-1][0], "available")
         self.assertEqual(statuses[-1][1], remote)
         info.assert_not_called()
+
+    def test_local_checkout_ahead_of_remote_is_up_to_date(self):
+        running = "d7198b6" + "1" * 32
+        remote = "aaaaaaa1" + "3" * 32
+        win, statuses, info = self._run_check(
+            running, running, remote, local_contains=True)
+
+        self.assertEqual(statuses[-1][0], "up_to_date")
+        self.assertNotIn("available", [state for state, _ in statuses])
+        info.assert_called_once()
+        title, message = info.call_args[0][1:]
+        self.assertEqual(title, "No Updates")
+        self.assertIn("d7198b6", message)
+        self.assertFalse(win._update_in_flight)
+
+    def test_local_ahead_check_is_skipped_for_non_git_installs(self):
+        running = "d7198b6" + "1" * 32
+        remote = "aaaaaaa1" + "3" * 32
+        with patch(
+            "lib.app_window.update_mixin.local_contains_remote_commit",
+            return_value=True,
+        ) as contains:
+            win = _UpdateHarness(running)
+            self.addCleanup(win.deleteLater)
+            statuses = []
+            with (
+                patch.object(
+                    win, "_disk_version_sha", return_value=running),
+                patch(
+                    "lib.app_window.update_mixin._is_git_install",
+                    return_value=False,
+                ),
+                patch(
+                    "lib.app_window.update_mixin.GitWorker", _FakeWorker),
+                patch(
+                    "lib.app_window.update_mixin.ProgressDialog",
+                    _FakeProgressDialog),
+                patch(
+                    "lib.app_window.update_mixin.QMessageBox"),
+            ):
+                win.handle_check_for_updates(
+                    on_status=lambda state, sha=None: statuses.append(
+                        (state, sha)))
+                worker = _FakeWorker.instances[-1]
+                worker.git_finished.emit(
+                    True, f"{remote}\tHEAD\n", "")
+
+        self.assertEqual(statuses[-1][0], "available")
+        contains.assert_not_called()
 
 
 class TestHelpDialogRunningVersion(unittest.TestCase):

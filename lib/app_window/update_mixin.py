@@ -10,6 +10,7 @@ from lib.git_helpers import (
     _is_git_install,
     build_update_command,
     GIT_REPO_URL,
+    local_contains_remote_commit,
 )
 from lib.utils import get_assets_path
 from lib.dialogs import ProgressDialog
@@ -154,6 +155,20 @@ class UpdateMixin:
             remote_sha = stdout.split()[0].strip()
 
             if self._sha_matches(running_sha, remote_sha):
+                _set_status("up_to_date")
+                QMessageBox.information(
+                    ui_parent, "No Updates",
+                    f"You are already using the latest version. ({running_sha[:8]})")
+            elif (
+                is_git_install
+                and local_contains_remote_commit(
+                    tool_dir, remote_sha, running_sha)
+            ):
+                _log(
+                    f"[check_update] local checkout already contains remote "
+                    f"{remote_sha[:8]} (running={running_sha[:8]}); "
+                    "treating as up to date"
+                )
                 _set_status("up_to_date")
                 QMessageBox.information(
                     ui_parent, "No Updates",

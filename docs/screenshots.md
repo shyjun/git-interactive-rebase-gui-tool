@@ -1249,6 +1249,8 @@ For a cloned installation, the update refuses to run if the local clone has unco
 
 The version shown in the status bar, Help dialog, and update checks is the **running version** loaded when the session started. If the source checkout or pip package is updated outside the app while it is running, **Check for updates** compares against that running version: when the on-disk copy already matches GitHub it reports **Update downloaded — restart to load `<sha>`** instead of **No Updates**.
 
+For Git checkouts, the check also uses commit ancestry: if local unpushed commits put your checkout ahead of GitHub, the older remote commit is already contained in local history, so both manual and startup checks treat it as **No Updates / Up to date** rather than a false update. The self-update path likewise will not `git reset --hard` over a checkout that already contains the remote commit. Pip installs continue to compare version SHAs since they have no local Git history.
+
 #### Startup update check
 
 The status bar always shows the running tool's version (`Version: <short-sha>`). By default the tool automatically checks for updates in the background when it starts:

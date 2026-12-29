@@ -47,6 +47,40 @@ def _is_git_install(tool_dir):
     return False
 
 
+def _shas_match(first, second):
+    """True when two SHAs identify the same commit (allowing short/full)."""
+    if not first or not second:
+        return False
+    first = str(first).strip()
+    second = str(second).strip()
+    return bool(
+        first and second
+        and (first == second
+             or first.startswith(second)
+             or second.startswith(first))
+    )
+
+
+def local_contains_remote_commit(tool_dir, remote_sha, local_sha):
+    """True when *remote_sha* is already included in *local_sha*'s history.
+
+    Used for git-checkout installs so a developer running unpushed local
+    commits ahead of the remote is not told an older remote commit is an
+    update. Returns False when the SHAs are missing/invalid or the ancestry
+    cannot be determined (e.g. a shallow clone without the remote object).
+    """
+    remote_sha = str(remote_sha or "").strip()
+    local_sha = str(local_sha or "").strip()
+    if not tool_dir or not remote_sha or not local_sha:
+        return False
+    ok, _, _ = _run_capture(
+        tool_dir,
+        ["git", "merge-base", "--is-ancestor", remote_sha, local_sha],
+        timeout=10,
+    )
+    return ok
+
+
 def _read_version_sha():
     """Reads the SHA from app_version.json in the installed assets directory.
     Returns the SHA string or None if not found."""
@@ -203,7 +237,7 @@ def perform_self_update(tool_dir, report=None):
         _log.info("perform_self_update: local=%s remote=%s match=%s",
                   old_sha[:8] if old_sha else "?", remote_sha[:8], old_sha == remote_sha)
 
-        if old_sha and remote_sha and (old_sha == remote_sha or remote_sha.startswith(old_sha) or old_sha.startswith(remote_sha)):
+        if _shas_match(old_sha, remote_sha):
             return True, f"You are already using the latest version. ({old_sha[:8]})"
 
         _log.info("perform_self_update: running pip install --force-reinstall --no-deps")
@@ -281,7 +315,14 @@ def perform_self_update(tool_dir, report=None):
     remote_sha = stdout.strip()
     _say(f"Latest version: {remote_sha[:8]}")
 
-    if local_sha and remote_sha and (local_sha == remote_sha or remote_sha.startswith(local_sha) or local_sha.startswith(remote_sha)):
+    if _shas_match(local_sha, remote_sha):
+        return True, f"You are already using the latest version. ({local_sha[:8]})"
+    if local_contains_remote_commit(tool_dir, remote_sha, local_sha):
+        _log.info(
+            "[update] Local checkout already contains remote commit %s; "
+            "skipping reset (local=%s)",
+            remote_sha[:8], local_sha[:8],
+        )
         return True, f"You are already using the latest version. ({local_sha[:8]})"
 
     _log.info("[update] Remote: %s, updating...", remote_sha[:8])
