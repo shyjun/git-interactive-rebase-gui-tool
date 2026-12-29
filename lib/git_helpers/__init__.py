@@ -145,6 +145,8 @@ from .update import (
     GIT_REPO_URL,
     _run_capture,
     _is_git_install,
+    get_tool_install_root,
+    detect_tool_checkout,
     _read_version_sha,
     _write_app_version,
     _detect_default_branch,

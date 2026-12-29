@@ -14,8 +14,8 @@ from PySide6.QtWidgets import (
 )
 
 from lib.git_helpers import (
-    _is_git_install,
     classify_tracked_changes,
+    detect_tool_checkout,
     get_current_branch,
     get_full_head_sha,
     get_head_sha,
@@ -66,14 +66,12 @@ class InitMixin:
         _t = time.monotonic()
         self.start_time_head = get_head_sha(self.repo_path)
         _log(f"[perf] init get_head_sha: {time.monotonic()-_t:.3f}s")
-        # Detect if the tool itself is running from a source repo (not pip-installed)
-        _tool_dir = os.path.dirname(os.path.abspath(__file__))
-        while _tool_dir and _tool_dir != os.path.dirname(_tool_dir):
-            if os.path.isdir(os.path.join(_tool_dir, ".git")) or os.path.isfile(os.path.join(_tool_dir, ".git")):
-                break
-            _tool_dir = os.path.dirname(_tool_dir)
-        self.is_running_from_repo = _is_git_install(_tool_dir) if _tool_dir else False
-        self._tool_repo_path = _tool_dir if self.is_running_from_repo else None
+        # Detect if the tool itself is running from its own source checkout.
+        # Anchor to the package root (parent of lib/) and do not walk up into
+        # parent repos: a venv inside another project is still a pip install.
+        import lib as _lib
+        self._tool_repo_path = detect_tool_checkout(_lib.__file__)
+        self.is_running_from_repo = self._tool_repo_path is not None
         self.start_time_tool_head = get_head_sha(self._tool_repo_path) if self._tool_repo_path else None
         self.start_time_tool_full_head = get_full_head_sha(self._tool_repo_path) if self._tool_repo_path else None
         # For pip installs, read installed SHA from app_version.json

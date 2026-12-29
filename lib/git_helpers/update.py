@@ -47,6 +47,27 @@ def _is_git_install(tool_dir):
     return False
 
 
+def get_tool_install_root(lib_file):
+    """Return the root directory containing the ``lib`` package."""
+    if not lib_file:
+        return ""
+    return os.path.abspath(
+        os.path.join(os.path.dirname(os.path.abspath(lib_file)), ".."))
+
+
+def detect_tool_checkout(lib_file):
+    """Return the checkout root when the package root itself is a git install.
+
+    Only the package root (parent of ``lib/``) is checked. Never walk up to a
+    parent directory: a pip/venv install inside another project must not be
+    mistaken for that project's source checkout.
+    """
+    root = get_tool_install_root(lib_file)
+    if root and _is_git_install(root):
+        return root
+    return None
+
+
 def _shas_match(first, second):
     """True when two SHAs identify the same commit (allowing short/full)."""
     if not first or not second:
