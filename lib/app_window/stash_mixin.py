@@ -444,6 +444,8 @@ class StashMixin:
 
     def handle_staged_changes(self):
         """Open dialog to handle staged changes. Dialog stays open until Close."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers.status import get_staged_files
         staged = get_staged_files(self.repo_path)
         if not staged:
@@ -468,6 +470,8 @@ class StashMixin:
 
     def handle_commit_staged_selectively(self, staged=None):
         """Open dialog to commit staged files selectively."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers.status import (
             get_staged_files,
             unstage_files,
@@ -566,6 +570,8 @@ class StashMixin:
 
     def handle_commit_staged(self, staged=None):
         """Commit all currently staged changes."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers.status import get_staged_files
         if staged is None:
             staged = get_staged_files(self.repo_path)
@@ -600,6 +606,8 @@ class StashMixin:
 
     def handle_unstage_all(self, staged=None):
         """Unstage all staged changes (git reset HEAD)."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers.status import get_staged_files
         if staged is None:
             staged = get_staged_files(self.repo_path)
@@ -686,6 +694,8 @@ class StashMixin:
 
     def handle_discard_staged(self, staged=None):
         """Discard all staged changes (destructive!)."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers.status import get_staged_files
         if staged is None:
             staged = get_staged_files(self.repo_path)
@@ -710,6 +720,8 @@ class StashMixin:
 
     def handle_amend_staged(self, staged=None):
         """Amend the last commit with staged changes."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers.status import get_staged_files
         if staged is None:
             staged = get_staged_files(self.repo_path)
@@ -750,6 +762,8 @@ class StashMixin:
 
     def handle_stash_staged(self):
         """Stash all changes (staged and unstaged)."""
+        if not self._check_not_viewer_mode():
+            return
         from lib.git_helpers import (
             stash_changes,
             STASH_NOTHING_STASHED,
@@ -767,6 +781,8 @@ class StashMixin:
 
     def handle_stage_files(self):
         """Open a dialog to select untracked files to add (git add)."""
+        if not self._check_not_viewer_mode():
+            return
         unstaged_files = get_unstaged_files(self.repo_path, ignore_submodules=True)
         if unstaged_files:
             QMessageBox.warning(

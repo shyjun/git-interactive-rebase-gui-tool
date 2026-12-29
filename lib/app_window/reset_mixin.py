@@ -358,12 +358,18 @@ class ResetMixin:
         self.rebase_main_btn.setText("git rebase main" if has_main else "git rebase main (NA)")
 
     def handle_git_rebase_master(self):
+        if not self._check_not_viewer_mode():
+            return
         self.perform_rebase("master")
 
     def handle_git_rebase_main(self):
+        if not self._check_not_viewer_mode():
+            return
         self.perform_rebase("main")
 
     def handle_git_rebase_custom(self):
+        if not self._check_not_viewer_mode():
+            return
         dlg = RefTargetDialog(
             self.repo_path, "Rebase On Top Of",
             "Rebase current branch on top of:",
@@ -373,6 +379,8 @@ class ResetMixin:
 
     def perform_rebase(self, target):
         """Performs git rebase <target> with confirmation."""
+        if not self._check_not_viewer_mode():
+            return
         reply = QMessageBox.question(
             self,
             "Confirm Rebase",
