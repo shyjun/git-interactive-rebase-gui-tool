@@ -55,14 +55,15 @@ class TestRephraseSignoff(unittest.TestCase):
         revs = _git(self.repo, "rev-list", "--reverse", "HEAD").stdout.split()
         self.base_sha, self.a_sha, self.b_sha = revs[1], revs[2], revs[3]
 
-    def test_rephrase_with_signoff_appends_only_to_target_commit(self):
+    def _run_rephrase(self, commit_sha, shas, new_shas, rephrase_map,
+                      signoff_shas=None):
         from lib.app_window.rebase_mixin import RebaseMixin
 
         class _Harness(RebaseMixin):
-            def __init__(self, repo, commit_sha, shas):
+            def __init__(self, repo, base_sha, listed_shas):
                 self.repo_path = repo
-                self.commit_sha = commit_sha
-                self._shas = shas
+                self.commit_sha = base_sha
+                self._shas = listed_shas
                 self.load_history_calls = 0
 
             def save_undo_state(self):
@@ -80,13 +81,22 @@ class TestRephraseSignoff(unittest.TestCase):
             def _warn_rebase_abort_failure(self, detail):
                 pass
 
-        harness = _Harness(self.repo, self.base_sha,
-                           [self.b_sha, self.a_sha])
+        harness = _Harness(self.repo, commit_sha, shas)
         ok = harness.run_interactive_rebase(
-            [self.b_sha, self.a_sha],
-            rephrase_map={self.a_sha: "Updated A"},
-            signoff_shas=[self.a_sha],
+            new_shas,
+            rephrase_map=rephrase_map,
+            signoff_shas=signoff_shas,
             progress_dialog=object(),
+        )
+        return ok, harness
+
+    def test_rephrase_with_signoff_appends_only_to_target_commit(self):
+        ok, harness = self._run_rephrase(
+            self.base_sha,
+            [self.b_sha, self.a_sha],
+            [self.b_sha, self.a_sha],
+            {self.a_sha: "Updated A"},
+            signoff_shas=[self.a_sha],
         )
         self.assertTrue(ok)
         log = _git(
@@ -106,6 +116,33 @@ class TestRephraseSignoff(unittest.TestCase):
             by_subject["Commit B"]).stdout
         self.assertNotIn("Signed-off-by:", other_msg)
         self.assertEqual(harness.load_history_calls, 0)
+
+    def test_rephrase_empty_head_commit_preserves_empty_commit(self):
+        _git(self.repo, "commit", "--allow-empty", "-qm", "Empty subject")
+        empty_sha = _git(self.repo, "rev-parse", "HEAD").stdout.strip()
+
+        ok, _harness = self._run_rephrase(
+            self.base_sha,
+            [empty_sha, self.b_sha, self.a_sha],
+            [empty_sha, self.b_sha, self.a_sha],
+            {empty_sha: "Updated empty subject"},
+        )
+        self.assertTrue(ok)
+        new_head = _git(self.repo, "rev-parse", "HEAD").stdout.strip()
+        self.assertNotEqual(new_head, empty_sha)
+        self.assertEqual(
+            _git(self.repo, "log", "-1", "--format=%s").stdout.strip(),
+            "Updated empty subject",
+        )
+        self.assertEqual(
+            _git(self.repo, "diff", "--name-only",
+                 f"{new_head}^", new_head).stdout,
+            "",
+        )
+        self.assertEqual(
+            _git(self.repo, "rev-list", "--count", "HEAD").stdout.strip(),
+            "5",
+        )
 
     def test_handle_rephrase_enables_signoff_and_allows_only_ticking(self):
         import lib.app_window.commit_ops_mixin as commit_ops_mod

@@ -359,11 +359,11 @@ class RebaseMixin:
                             f.write("            for bline in bl:\n")
                             f.write("                f.write(bline)\n")
                             f.write("            if sha in msg_files:\n")
-                            f.write("                f.write(f'exec git commit --amend{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
+                            f.write("                f.write(f'exec git commit --amend --allow-empty{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
                             f.write("        else:\n")
                             f.write("            f.write(f'pick {sha}\\n')\n")
                             f.write("            if sha in msg_files:\n")
-                            f.write("                f.write(f'exec git commit --amend{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
+                            f.write("                f.write(f'exec git commit --amend --allow-empty{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
                             f.write("    for bl in orphan:\n")
                             f.write("        for bline in bl:\n")
                             f.write("            f.write(bline)\n")
@@ -384,7 +384,7 @@ class RebaseMixin:
                             f.write("        op = 'squash' if sha in squash_shas else 'pick'\n")
                             f.write("        f.write(f'{op} {sha}\\n')\n")
                             f.write("        if sha in msg_files:\n")
-                            f.write("            f.write(f'exec git commit --amend{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
+                            f.write("            f.write(f'exec git commit --amend --allow-empty{msg_s_args[sha]} -F {msg_f_args[sha]}\\n')\n")
                             editor_script = f.name
 
                     env = os.environ.copy()
