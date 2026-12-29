@@ -47,7 +47,7 @@ Visual documentation for the Git Interactive Rebase GUI Tool. Each section descr
         - [19.3.1 Hunk-level commit with git add -p](#hunk-level-commit-with-git-add--p)
 20. [Reset Options](#20-reset-options)
 21. [Rebase Options](#21-rebase-options)
-22. [Origin Options](#22-origin-options)
+22. [Remote and Upstream Operations](#22-remote-and-upstream-operations)
 23. [Browse Branch](#23-browse-branch)
 24. [Browse File Log](#24-browse-file-log)
 25. [Browse Log of a Commit](#25-browse-log-of-a-commit)
@@ -193,7 +193,7 @@ The main window displays your commit history in an interactive list with action 
 
 The status bar always shows the running tool's version (`Version: <short-sha>`). It also holds a **Configure** button whose **Show/Hide** menu lets you toggle which markers/columns and controls are visible — each choice is remembered across sessions:
 
-- **Show Origin** → origin markers
+- **Show Remote Controls** → remote controls (fetch/pull, reset to upstream, push)
 - **Show Rebase** → rebase markers
 - **Show Multi-Select** → multi-select controls for squashing, marking, dropping, or moving commits
 - **Show Local Branches** → local/remote branch names next to commits
@@ -270,8 +270,8 @@ The **Repo** button in the main window's toolbar groups the repository-wide tool
 - **Rename/Move a File/Folder…** → Rename or move a file/folder in the working tree, then choose **Stage** (index only), **Commit** (new commit), or **Amend** (into HEAD, message editable); the commit/amend dialogs open before anything moves, so cancelling aborts cleanly (see [Rename/Move a File/Folder](#58-renamemove-a-filefolder))
 - **Remove a File from Repo…** → Remove a tracked file/folder from the working tree (`git rm`, folders removed recursively), then choose **Stage** (index only), **Commit** (new commit), or **Amend** (into HEAD, message editable); a Yes/No confirmation appears before anything is deleted and warns when uncommitted changes would be discarded (`git rm -f`) — untracked paths are rejected, since they have no history to restore from (see [Remove a File from Repo](#59-remove-a-file-from-repo))
 - **Submodules…** → Open the manager for submodules and embedded gitlinks — stage, discard, or commit pointer changes (see [Submodule Manager](#57-submodule-manager))
-- **Checkout Branch** → Switch to another local branch, or create a local tracking branch from an `origin/*` branch, after confirming the working tree is clean; disabled while a rebase is in progress. Undo/redo, failsafe, BEST_COMMITID, and consolidated-diff targets are reset/re-based to the new branch
-- **Branches…** → Open the local-branch window to switch, browse, rename, or delete branches (see [Branches Window](#61-branches-window))
+- **Checkout Branch** → Switch to another local branch, or create a local tracking branch from a `<remote>/*` branch on any configured remote (`origin/*`, `upstream/*`, …), after confirming the working tree is clean; disabled while a rebase is in progress. Short names resolve when they uniquely match a remote branch (or prefer `origin`). Undo/redo, failsafe, BEST_COMMITID, and consolidated-diff targets are reset/re-based to the new branch
+- **Branches…** → Open the branch window to switch, browse, rename, or delete local branches, browse/switch remote-tracking branches from all configured remotes, and create local tracking branches where appropriate (see [Branches Window](#61-branches-window))
 
 ---
 
@@ -281,7 +281,7 @@ The **Configure** button in the status bar controls which markers, columns, and 
 
 **Description:** Click **Configure** in the status bar to open the menu (see [Context Menu](#3-context-menu) screenshot). The **Show/Hide** submenu lets you toggle each item; the choices are remembered across sessions:
 
-- **Show Origin** → origin markers
+- **Show Remote Controls** → remote controls (fetch/pull, reset to upstream, push)
 - **Show Rebase** → rebase markers (see [Rebase Options](#21-rebase-options))
 - **Show Multi-Select** → multi-select controls for squashing, marking, dropping, or moving commits
 - **Show Local Branches** → local/remote branch names next to commits (see [Show Local Branches](#38-show-local-branches))
@@ -879,12 +879,13 @@ The Rebase button can be hidden or shown via **Configure → Show/Hide → Show 
 
 ---
 
-## 22. Origin Options
-Keep your branch in sync with the remote: fetch, pull, push, and reset.
+## 22. Remote and Upstream Operations
 
-**Screenshot:** `https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/origin-options.webp` (Origin group)
+Keep your branch in sync with the **right remote** — which is not always `origin`. The toolbar group is titled **Remote / Upstream** and supports forks and repositories with multiple remotes.
 
-![Origin Options](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/origin-options.webp)
+**Screenshot:** `https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/origin-options.webp` (Remote / Upstream group)
+
+![Remote and Upstream Operations](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/origin-options.webp)
 
 **Screenshot:** `https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/push-dialog.webp` (push dialog)
 
@@ -894,7 +895,7 @@ Keep your branch in sync with the remote: fetch, pull, push, and reset.
 
 ![Fetch Progress](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/fetch-progress.webp)
 
-**Description:** The **Origin** group in the toolbar provides remote operations. All of them run in the background with a progress dialog, are disabled in viewer mode, and refresh the commit list (and any open browse windows) when done.
+**Description:** The **Remote / Upstream** group in the toolbar provides remote operations. All of them run in the background with a progress dialog, are disabled in viewer mode, and refresh the commit list (and any open browse windows) when done.
 
 The progress dialog shows git's **real progress**: the current phase (Counting → Compressing → Receiving → Resolving deltas) with a live percentage, each phase restarting from 0. Operations that report nothing (local commands, `git ls-remote`) keep the indeterminate bar.
 
@@ -902,13 +903,103 @@ The progress dialog shows git's **real progress**: the current phase (Counting �
 - **No overall timeout**: a slow-but-healthy transfer runs as long as it needs; only a remote that goes **completely silent for 2 minutes** is stopped automatically ("No response from remote after 120s").
 - The **`git pull --rebase` / `git pull` stage has no Abort button** — killing it mid-flight would leave the repository stuck mid-rebase. The fetch stage right before it is abortable, and closing the tool aborts any running operation so no `git` process is left behind.
 
-- **git fetch/pull** (the button opens the **Pull** dialog — yellow icon, three radio options, Cancel/action buttons where the action reads **Fetch** for the fetch option and **Pull** otherwise):
-  - **Fetch only** (`git fetch`) — updates remote-tracking refs only; never touches your branch or working tree, and needs no upstream.
-  - **Fetch and merge** (default, `git pull --no-rebase`) — runs `git fetch`, then previews the merge with the read-only `git merge-tree`. If any conflict is likely, the pull is **not run** and a warning lists the conflicting files so you can resolve them yourself; otherwise the merge runs.
-  - **Fetch and rebase** (`git pull --rebase`) — same fetch + conflict pre-check, then rebases your local commits on top of `origin/<branch>` when safe.
-  - The merge/rebase options require an upstream (`origin/<current-branch>`) and a clean working tree (no unstaged changes).
-- **git reset --hard origin** — moves the current branch hard to `origin/<branch>` after a confirmation warning (discards uncommitted changes). An undo snapshot is taken first, and the app says "nothing to do" if you're already in sync.
-- **git push [--force]** — opens a dialog to choose between a normal `git push`, `git push --force`, and the safer `git push --force-with-lease`.
+### 22.1 How the upstream is resolved (pull and reset)
+
+Pull and reset-to-upstream use the same resolution order:
+
+1. **Configured upstream first.** If the branch has an upstream configured (for example `main` tracks `upstream/main`), that exact ref is used.
+2. **Safe fallback when no upstream is configured.**
+   - `origin/<branch>` if that remote-tracking ref exists; otherwise
+   - the only matching `<remote>/<branch>` when exactly one configured remote has that branch name.
+3. **No guessing otherwise.** If the target is missing or ambiguous, the operation refuses with a warning and changes nothing.
+
+A configured upstream is **never** silently replaced by `origin`. If `main` is configured to track `upstream/main` but that ref has not been fetched yet, the tool says *"No upstream branch found for 'main'."* — choose **Fetch only** (or run `git fetch upstream`), then fetch again.
+
+| Branch configuration | Available tracking refs | Resolved target |
+|---|---|---|
+| `main` tracks `upstream/main` | `origin/main`, `upstream/main` | `upstream/main` |
+| No upstream configured | `origin/feature` exists | `origin/feature` |
+| No upstream configured | only `upstream/topic` exists | `upstream/topic` |
+| No upstream configured | `fork-a/topic` and `fork-b/topic` exist, no `origin/topic` | none — warning (ambiguous) |
+| Configured `upstream/main`, not fetched yet | `origin/main` exists | none — warning to fetch first |
+
+### 22.2 Fork workflow example (`origin` = fork, `upstream` = canonical)
+
+A typical GitHub fork setup:
+
+```bash
+git clone git@github.com:me/project.git   # origin = your fork
+cd project
+git remote add upstream git@github.com:org/project.git
+git fetch upstream
+git branch --set-upstream-to=upstream/main main
+```
+
+With that configuration:
+
+- **Pull** resolves `upstream/main`, fetches from `upstream`, previews conflicts against `upstream/main`, and runs the pull against `upstream main`.
+- **Reset to upstream** labels itself `git reset --hard upstream/main` and resets to the canonical branch.
+- **Push** defaults according to Git's push-remote configuration. Because `main` tracks `upstream/main`, plain precedence points at `upstream` unless you set a push remote for your fork:
+
+```bash
+# Per-branch default (recommended):
+git config branch.main.pushRemote origin
+
+# Or repository-wide fallback:
+git config remote.pushDefault origin
+```
+
+You can also open the Push dialog and pick **origin** in the **Remote** drop-down for a one-off push without changing config.
+
+### 22.3 Pull flow
+
+- **git fetch/pull** opens the **Pull** dialog (yellow icon, three radio options, Cancel/action buttons where the action reads **Fetch** for the fetch option and **Pull** otherwise). The dialog title and subtitle show the resolved upstream, for example **Pull from upstream** and *"Fetch updates from `upstream/main`…"*.
+
+  - **Fetch only** (`git fetch`) — updates remote-tracking refs only; never touches your branch or working tree, and needs no upstream. If the target was resolved via fallback rather than branch config, the fetch names that remote explicitly.
+  - **Fetch and merge** (default, `git pull --no-rebase`) — runs `git fetch`, then previews the merge with the read-only `git merge-tree` against the **same resolved upstream** that the pull will use. If any conflict is likely, the pull is **not run**, and the warning names the resolved upstream and conflicting files so you can resolve them yourself; otherwise the merge runs.
+  - **Fetch and rebase** (`git pull --rebase`) — same fetch + conflict pre-check, then rebases your local commits on top of the resolved upstream when safe.
+  - The merge/rebase options require a resolved upstream and a clean working tree (no unstaged changes). The actual pull passes the resolved remote and branch explicitly, e.g. `git pull --no-rebase --progress upstream main`, so the conflict preview and execution cannot target different branches.
+
+### 22.4 Reset to upstream
+
+- **git reset --hard <upstream>** — the button label updates dynamically after refresh:
+  - `git reset --hard upstream/main` when `main` tracks `upstream/main`;
+  - `git reset --hard origin/<branch>` for the normal single-remote/fallback case;
+  - `git reset --hard (no upstream)` when no safe target exists.
+
+  With a target, the confirmation dialog names the exact ref (e.g. **Confirm Reset to Upstream** / `reset --hard upstream/main`). An undo snapshot is taken first, and if `HEAD` already equals that upstream commit the app reports **Nothing to do** without touching anything. With no resolved target, no reset is offered.
+
+### 22.5 Push target and Remote selector
+
+- **git push [--force]** — opens a dialog with a **Remote** drop-down listing every configured remote and a subtitle that updates to the selected target. The default remote follows Git precedence:
+  1. `branch.<name>.pushRemote`
+  2. `remote.pushDefault`
+  3. `branch.<name>.remote` (the branch's configured remote/upstream)
+  4. `origin` if present, otherwise the first configured remote (or `origin` as the final label when no remote is configured)
+
+  The chosen remote and branch are included explicitly in the command:
+
+  ```
+  git push origin main
+  git push --force origin main
+  git push --force-with-lease origin main
+  ```
+
+  Pushing a detached HEAD is refused with a warning because there is no current branch to name. In fork workflows, set `branch.main.pushRemote origin` (or `remote.pushDefault origin`) for a persistent default, or select `origin` in the dialog when needed.
+
+### 22.6 Remote branch discovery, marker colours, and checkout
+
+- Branch pickers, **Browse Branch**, **Checkout Branch**, and commit branch labels enumerate **all configured remotes** under `refs/remotes/*` (excluding `*/HEAD`), not just `origin/*`.
+- Remote branch labels from any configured remote (for example `origin/main`, `upstream/main`, `upstream/release`) are styled as remote (orange); local branches remain green.
+- Short names in branch pickers/browsing resolve to a remote only when they uniquely match one remote branch; local branches always win, and `origin` is preferred if several remotes match the same short name.
+- Selecting a remote branch in **Checkout Branch** creates a local tracking branch with `git checkout -t <remote>/<branch>` and refuses if the local branch already exists (selecting local `topic` instead of `upstream/topic`, for example).
+- **Branches…** (Repo menu) now lists local branches followed by remote-tracking branches from all configured remotes. Remote rows are read-only for rename/delete, but can be **Switch to** (creates a local tracking branch) or **Browse branch**; see [Branches Window](#61-branches-window).
+
+### 22.7 Preferences label
+
+The visibility preference is labelled **Show Remote Controls** instead of **Show Origin**. The underlying saved key (`show_origin_options`) is unchanged, so existing visibility choices carry over across upgrades.
+
+For a deeper walkthrough, troubleshooting, and safety notes, see [Remote & Upstream Workflows](remote-workflows.md).
 
 ---
 
@@ -1123,7 +1214,7 @@ Mark commits for easy identification.
 ## 38. Show Local Branches
 Display local and remote branch names alongside commits.
 
-**Description:** Toggle the "show local branches" option (via **Configure → Show/Hide → Show Local Branches** in the main window, see [2. Main Interface](#2-main-interface)) to display branch names next to commits. Local branches are shown in green, and remote branches (e.g., origin/main, origin/master) are shown in orange. This helps you identify which branch a commit belongs to or originated from, making it easier to understand the commit's context and lineage. This option is **enabled by default**.
+**Description:** Toggle the "show local branches" option (via **Configure → Show/Hide → Show Local Branches** in the main window, see [2. Main Interface](#2-main-interface)) to display branch names next to commits. Local branches are shown in green, and remote-tracking branches from any configured remote (e.g., `origin/main`, `upstream/main`, `origin/master`) are shown in orange. This helps you identify which branch a commit belongs to or originated from, making it easier to understand the commit's context and lineage. This option is **enabled by default**.
 
 **Note:** In the screenshot, local branches feat1, master, and memleak_fix are visible.
 
@@ -1343,7 +1434,7 @@ This prevents accidental data loss when the staging area contains changes that c
 
 ## 51. Full Height Diff View
 
-**Description:** A **▼ Full Height ▼** toggle button sits below the commit list and diff pane, spanning the full window width. The button is **always visible** in the main window (regardless of diff pane visibility). Clicking it collapses the commit message header and hides all bottom control groups (failsafe, origin, multi-select, rebase) to maximize the diff viewing area. The button text changes to **▲ Show buttons ▲**. While full height is active, the main control row gains **git fetch/pull** and **git push [--force]** buttons (before **Git Diff**) — the same dialogs and safety checks as the Origin group — so you can sync with the remote without leaving full height.
+**Description:** A **▼ Full Height ▼** toggle button sits below the commit list and diff pane, spanning the full window width. The button is **always visible** in the main window (regardless of diff pane visibility). Clicking it collapses the commit message header and hides all bottom control groups (failsafe, remote/upstream, multi-select, rebase) to maximize the diff viewing area. The button text changes to **▲ Show buttons ▲**. While full height is active, the main control row gains **git fetch/pull** and **git push [--force]** buttons (before **Git Diff**) — the same dialogs and safety checks as the Remote / Upstream group — so you can sync with the remote without leaving full height.
 
 Clicking **▲ Show buttons ▲** restores the normal layout — the commit message expands and only the control groups that were enabled via the Configure menu reappear.
 
@@ -1555,7 +1646,7 @@ A side-bar based dialog that collects all persistent settings in one place.
 
 | Category | What it controls |
 |----------|------------------|
-| **Appearance** | **Theme** — Light / Dark radio buttons. **Font** — monospace font family (`QFontComboBox`) and size (6–32). **Visibility** — check boxes for each of the markers and columns that the Configure → Show/Hide submenu also toggles (Origin, Rebase, Multi-Select, Local Branches, Tags, Stats, Date, Author, Diffs), plus a **Reset Column Widths** button that resets author/stats/date column widths on the next Apply or OK. In read-only browse windows, history-modifying visibility options are locked off. |
+| **Appearance** | **Theme** — Light / Dark radio buttons. **Font** — monospace font family (`QFontComboBox`) and size (6–32). **Visibility** — check boxes for each of the markers and columns that the Configure → Show/Hide submenu also toggles (Remote Controls, Rebase, Multi-Select, Local Branches, Tags, Stats, Date, Author, Diffs), plus a **Reset Column Widths** button that resets author/stats/date column widths on the next Apply or OK. In read-only browse windows, history-modifying visibility options are locked off. |
 | **Commit** | **Sign-off default** — whether commit-message dialogs start with the **Sign off** checkbox checked. Affected dialogs are: commit, amend, rephrase, and squash (above/below and multi-select). Repositories can override this from the Repository page. |
 | **External Tools** | The same **Diff tool** panel as the standalone **Configure → External tools integration** dialog (see [External Tools Dialog](#44-external-tools-dialog)). |
 | **Updates** | **Check for updates at startup** — tickable option. **Check now** button with a running status label, the same mechanism as **Configure → Check for updates** (see [Update the Tool](#40-update-the-tool)). |
@@ -1574,7 +1665,7 @@ When the tool decides a value (e.g. whether to check the Sign off box), the firs
 
 ## 61. Branches Window
 
-Manage local branches: create, switch, browse, rename, and delete.
+Manage local branches and browse/check out remote-tracking branches: create, switch, browse, rename, delete, and track remotes.
 
 ### Create Branch Here… (context menu)
 
@@ -1592,33 +1683,35 @@ Manage local branches: create, switch, browse, rename, and delete.
 
 ### Branches Window (Repo → Branches…)
 
-**Description:** Open **Repo → Branches…** to see a dialog listing every local branch. The window is modal; it closes automatically when switching branches, browse, or when you press Close.
+**Description:** Open **Repo → Branches…** to see a dialog listing every local branch plus every remote-tracking branch from all configured remotes (for example `origin/*` and `upstream/*`). The window is modal; it closes automatically when switching branches, browse, or when you press Close.
 
 **Columns:**
 
 | Column | Meaning |
 |--------|---------|
-| Current | `●` for the currently checked-out branch, empty otherwise |
-| Branch | Display name of the local branch |
+| Current | `●` for the currently checked-out branch, empty otherwise (remote rows are never current) |
+| Branch | Display name, e.g. local `main` or remote `upstream/main` |
 | Tip SHA | Short SHA of the branch's tip commit |
 | Subject | One-line commit subject of the tip commit |
 
-The current branch is listed **first**, then branches in alphabetical (case-insensitive) order.
+**Ordering:** Local branches come first — the current branch first, then alphabetically (case-insensitive). Remote-tracking branches from every configured remote follow, alphabetically. Symbolic `*/HEAD` refs are excluded.
 
-**Buttons:**
+**Buttons and remote rows:**
 
 | Button | Behavior |
 |--------|----------|
-| **Refresh** | Reloads the branch list from the repository. |
-| **Switch to** | Uses the standard checkout flow (`handle_checkout_branch`) — checks for clean working tree, confirms, runs `git checkout`, re-bases undo/redo and reset targets for the new branch, closes the Branches window on success. **Disabled** for the current branch, in read-only mode, and during a rebase. |
-| **Browse branch** | Closes the modal window first, then opens a read-only history window for the selected branch (default limit 50 commits). **Always enabled** even in read-only mode and during a rebase. |
-| **Rename…** | Prompts with an inline dialog, validates the new name (no duplicate, valid ref-format). Only one rename per open window and it refreshes the list after success. **Disabled** in read-only mode and during a rebase. |
-| **Delete Branch** | First asks for confirmation. Safe delete (`git branch -d`) — if the branch is not fully merged, a second dialog asks **Force delete?** before using `git branch -D`. The current branch cannot be selected or deleted. **Disabled** in read-only mode and during a rebase. |
+| **Refresh** | Reloads the local and remote branch list from the repository. |
+| **Switch to** | Uses the standard checkout flow (`handle_checkout_branch`) — checks for clean working tree, confirms, runs `git checkout`, re-bases undo/redo and reset targets for the new branch, closes the Branches window on success. Selecting a **remote** row creates a local tracking branch (`git checkout -t <remote>/<branch>`) and refuses if the local branch already exists. **Disabled** for the current branch, in read-only mode, and during a rebase. |
+| **Browse branch** | Closes the modal window first, then opens a read-only history window for the selected branch (default limit 50 commits). Works for both local and remote branches. **Always enabled** even in read-only mode and during a rebase. |
+| **Rename…** | Prompts with an inline dialog, validates the new name (no duplicate, valid ref-format). Only one rename per open window and it refreshes the list after success. **Disabled** for remote rows, in read-only mode, and during a rebase. |
+| **Delete Branch** | First asks for confirmation. Safe delete (`git branch -d`) — if the branch is not fully merged, a second dialog asks **Force delete?** before using `git branch -D`. The current branch cannot be selected or deleted; remote rows are also excluded. **Disabled** for remote rows, in read-only mode, and during a rebase. |
 | **Close** | Dismisses the window. |
+
+**Remote branch entries:** Remote rows are read-only for rename/delete, but **Switch to** creates a local tracking branch and **Browse branch** opens their history. This makes both remotes' branches visible in one place — for a fork, you can see and act on `origin/*` and `upstream/*` branch tips side by side.
 
 **Changed signal:** Renames and deletions emit a `changed` signal that causes the main window to refresh the commit list and update its title — the undo/redo stack is **not** affected because HEAD does not change.
 
-> **Screenshot placeholder:** capture the Branches window with a few branches and add it to the git-interactive-rebase-gui-tool-screenshots repo as `screenshots/branches-window.webp`.
+> **Screenshot placeholder:** capture the Branches window with a few local and remote branches and add it to the git-interactive-rebase-gui-tool-screenshots repo as `screenshots/branches-window.webp`.
 
 <!-- PLACEHOLDER SCREENSHOT:
 ![Branches Window](https://raw.githubusercontent.com/shyjun/git-interactive-rebase-gui-tool-screenshots/main/screenshots/branches-window.webp)

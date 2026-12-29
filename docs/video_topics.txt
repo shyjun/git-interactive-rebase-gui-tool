@@ -63,6 +63,14 @@ Branch housekeeping
 		safety: rebase/viewer guards
 		force delete confirmation for unmerged branches
 ------
+Remote and upstream operations
+	configured upstream first; origin fallback; ambiguous/missing warning
+	fork workflow: pull/reset upstream, push origin with pushRemote / Remote selector
+	Push dialog Remote selector and explicit remote + branch command
+	all remotes in branch browsing/checkout and orange remote labels
+	Branches window lists local + remote rows (remote rename/delete disabled)
+	Show Remote Controls preference label
+------
 Sign off
 	default checkbox state: repo override → global default → off
 	works in commit, amend, rephrase, squash dialogs
