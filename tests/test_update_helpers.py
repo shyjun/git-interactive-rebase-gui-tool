@@ -162,6 +162,34 @@ class TestPerformSelfUpdate(unittest.TestCase):
         self.assertTrue(
             os.path.exists(os.path.join(self.tool, "local.txt")))
 
+    def test_diverged_checkout_is_not_reset(self):
+        self._publish_first_commit()
+        with open(os.path.join(self.tool, "local.txt"), "w") as f:
+            f.write("unpushed local work\n")
+        self._git(self.tool, "add", ".")
+        self._git(self.tool, "commit", "-qm", "local work")
+        local_tip = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+            capture_output=True, text=True,
+        ).stdout.strip()
+
+        # Advance the remote independently so local and remote diverge.
+        self._publish_new_commit()
+
+        ok, message = perform_self_update(self.tool)
+        self.assertFalse(ok)
+        self.assertIn("diverged", message)
+        self.assertEqual(
+            subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=self.tool, check=True,
+                capture_output=True, text=True,
+            ).stdout.strip(),
+            local_tip,
+        )
+        self.assertTrue(os.path.exists(os.path.join(self.tool, "local.txt")))
+        with open(os.path.join(self.tool, "file.txt")) as f:
+            self.assertEqual(f.read(), "one\n")
+
     def test_report_callback_receives_progress_lines_in_order(self):
         self._publish_first_commit()
         self._publish_new_commit()

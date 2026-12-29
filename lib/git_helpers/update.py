@@ -61,6 +61,20 @@ def _shas_match(first, second):
     )
 
 
+def _is_ancestor(tool_dir, ancestor_sha, descendant_sha):
+    """True when *ancestor_sha* is an ancestor of *descendant_sha*."""
+    ancestor_sha = str(ancestor_sha or "").strip()
+    descendant_sha = str(descendant_sha or "").strip()
+    if not tool_dir or not ancestor_sha or not descendant_sha:
+        return False
+    ok, _, _ = _run_capture(
+        tool_dir,
+        ["git", "merge-base", "--is-ancestor", ancestor_sha, descendant_sha],
+        timeout=10,
+    )
+    return ok
+
+
 def local_contains_remote_commit(tool_dir, remote_sha, local_sha):
     """True when *remote_sha* is already included in *local_sha*'s history.
 
@@ -69,16 +83,7 @@ def local_contains_remote_commit(tool_dir, remote_sha, local_sha):
     update. Returns False when the SHAs are missing/invalid or the ancestry
     cannot be determined (e.g. a shallow clone without the remote object).
     """
-    remote_sha = str(remote_sha or "").strip()
-    local_sha = str(local_sha or "").strip()
-    if not tool_dir or not remote_sha or not local_sha:
-        return False
-    ok, _, _ = _run_capture(
-        tool_dir,
-        ["git", "merge-base", "--is-ancestor", remote_sha, local_sha],
-        timeout=10,
-    )
-    return ok
+    return _is_ancestor(tool_dir, remote_sha, local_sha)
 
 
 def _read_version_sha():
@@ -324,6 +329,24 @@ def perform_self_update(tool_dir, report=None):
             remote_sha[:8], local_sha[:8],
         )
         return True, f"You are already using the latest version. ({local_sha[:8]})"
+
+    # A reset is only safe when the local checkout is a strict ancestor of
+    # the remote tip (a fast-forward update). If local and remote have both
+    # moved, resetting would discard local commits, so refuse instead.
+    if not _is_ancestor(tool_dir, local_sha, remote_sha):
+        _log.info(
+            "[update] Local checkout has diverged from remote %s "
+            "(local=%s, remote=%s); refusing reset",
+            git_remote, local_sha[:8], remote_sha[:8],
+        )
+        return False, (
+            "The tool's local clone has diverged from the remote, so it was "
+            "not updated.\n\n"
+            f"Local:  {local_sha[:8]}\n"
+            f"Remote: {remote_sha[:8]}\n\n"
+            "Your local commits were left untouched. Please reconcile the "
+            "local and remote branches manually, then try again."
+        )
 
     _log.info("[update] Remote: %s, updating...", remote_sha[:8])
     _say("Updating...")
