@@ -375,7 +375,7 @@ class SettingsDialog(QDialog):
             "up_to_date": ("Up to date.", True),
             "failed": ("Check failed.", True),
             "restart_required": (
-                "Restart required to apply update.", True),
+                "Restart required to load update.", True),
         }
         if state == "available":
             text = (

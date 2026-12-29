@@ -43,20 +43,22 @@ class HelpDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        from lib.git_helpers import get_head_sha
-        tool_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-        tool_sha = get_head_sha(tool_dir)
-        if tool_sha == "Unknown":
-            try:
-                import json
-                from lib.utils import get_assets_path
-                assets_dir = get_assets_path()
-                with open(os.path.join(assets_dir, "app_version.json")) as f:
-                    tool_sha = json.load(f).get("sha", "unknown")
-            except Exception:
-                tool_sha = "unknown"
-        if tool_sha and tool_sha != "unknown":
-            tool_sha = tool_sha[:8]
+        tool_sha = getattr(parent, "start_time_tool_head", None)
+        if not tool_sha:
+            from lib.git_helpers import get_head_sha
+            tool_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+            tool_sha = get_head_sha(tool_dir)
+            if tool_sha == "Unknown":
+                try:
+                    import json
+                    from lib.utils import get_assets_path
+                    assets_dir = get_assets_path()
+                    with open(os.path.join(assets_dir, "app_version.json")) as f:
+                        tool_sha = json.load(f).get("sha", "unknown")
+                except Exception:
+                    tool_sha = "unknown"
+        if tool_sha and str(tool_sha).strip().lower() != "unknown":
+            tool_sha = str(tool_sha)[:8]
         _log(f"[version] {tool_sha}")
         self.setWindowTitle(f"Help — git-interactive-rebase-gui-tool ({tool_sha})")
         self.setMinimumWidth(450)

@@ -1156,6 +1156,8 @@ A brief **"Copied!"** notification appears to confirm the action.
 
 For a cloned installation, the update refuses to run if the local clone has uncommitted changes — commit or stash them and try again.
 
+The version shown in the status bar, Help dialog, and update checks is the **running version** loaded when the session started. If the source checkout or pip package is updated outside the app while it is running, **Check for updates** compares against that running version: when the on-disk copy already matches GitHub it reports **Update downloaded — restart to load `<sha>`** instead of **No Updates**.
+
 #### Startup update check
 
 The status bar always shows the running tool's version (`Version: <short-sha>`). By default the tool automatically checks for updates in the background when it starts:
@@ -1164,7 +1166,7 @@ The status bar always shows the running tool's version (`Version: <short-sha>`).
 - **Up to date** appears if the running version is current, then auto-hides after 5 seconds so only the version remains.
 - **Update available: \<remote-sha\>** appears in orange if a newer version exists and stays visible.
 - **Update check failed** appears if GitHub cannot be reached and stays visible (hover for details).
-- **Restart required** appears after an in-app update succeeds.
+- **Restart required** appears after an in-app update succeeds or when the on-disk copy is already at the latest remote SHA but newer than the running version. In the latter case the manual check dialog says **Update downloaded — restart to load `<sha>`**.
 
 Uncheck **Configure → Check for updates at startup** — or the same option under **Configure → Preferences… → Updates** — to disable the automatic check. Manual checks via **Configure → Check for updates** or **Preferences → Updates → Check now** update the same indicator.
 

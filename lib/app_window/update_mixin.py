@@ -22,6 +22,55 @@ from lib.app_window.helpers import _log
 
 
 class UpdateMixin:
+    @staticmethod
+    def _sha_matches(first, second):
+        """True when two SHAs identify the same commit (allowing short/full)."""
+        if not first or not second:
+            return False
+        first = str(first).strip()
+        second = str(second).strip()
+        return (
+            bool(first and second)
+            and (first == second
+                 or first.startswith(second)
+                 or second.startswith(first))
+        )
+
+    def _running_version_sha(self):
+        """The version loaded at startup, i.e. the code this process runs."""
+        full = getattr(self, "start_time_tool_full_head", None)
+        if full:
+            return str(full).strip()
+        short = getattr(self, "start_time_tool_head", None)
+        return str(short).strip() if short else ""
+
+    @staticmethod
+    def _disk_version_sha(tool_dir, is_git_install):
+        """The version currently on disk (checkout HEAD or app_version.json)."""
+        if is_git_install:
+            try:
+                res = subprocess.run(
+                    ["git", "rev-parse", "HEAD"],
+                    cwd=tool_dir, capture_output=True, text=True,
+                    encoding='utf-8', errors='replace',
+                )
+                if res.returncode == 0:
+                    return res.stdout.strip()
+            except Exception:
+                pass
+        else:
+            try:
+                import json
+                assets_dir = get_assets_path()
+                json_path = os.path.join(assets_dir, "app_version.json")
+                if os.path.exists(json_path):
+                    with open(json_path, "r", encoding='utf-8') as f:
+                        data = json.load(f)
+                        return str(data.get("sha", "") or "").strip()
+            except Exception:
+                pass
+        return ""
+
     def handle_check_for_updates(self, parent=None, on_status=None):
         """Checks for updates from the remote repository.
 
@@ -53,33 +102,19 @@ class UpdateMixin:
         is_git_install = _is_git_install(tool_dir)
         _log(f"[check_update] tool_dir={tool_dir}  is_git={is_git_install}")
 
-        # 2. Extract local SHA
-        if is_git_install:
-            try:
-                res = subprocess.run(
-                    ["git", "rev-parse", "HEAD"],
-                    cwd=tool_dir, capture_output=True, text=True,
-                    encoding='utf-8', errors='replace',
-                )
-                if res.returncode == 0:
-                    local_sha = res.stdout.strip()
-            except Exception:  # BUG-15 fix: catch Exception, not bare except
-                pass
-        else:
-            # Check for app_version.json (pip install case)
-            try:
-                import json
-                assets_dir = get_assets_path()
-                json_path = os.path.join(assets_dir, "app_version.json")
-                if os.path.exists(json_path):
-                    with open(json_path, "r", encoding='utf-8') as f:
-                        data = json.load(f)
-                        local_sha = data.get("sha", "Unknown")
-            except Exception:
-                pass
+        # 2. Extract the running version (startup SHA) and the on-disk version
+        # (checkout HEAD / app_version.json). The running version decides what
+        # the user is actually executing; the disk version lets us detect an
+        # update that is already downloaded and only needs a restart.
+        disk_sha = self._disk_version_sha(tool_dir, is_git_install)
+        running_sha = self._running_version_sha() or disk_sha
+        _log(
+            f"[check_update] running={running_sha[:8] if running_sha else 'Unknown'} "
+            f"disk={disk_sha[:8] if disk_sha else 'Unknown'}"
+        )
 
         # 3. If no version info found, show manual update help
-        if not local_sha or local_sha.strip().lower() in ("unknown", ""):
+        if not running_sha or running_sha.strip().lower() in ("unknown", ""):
             self._update_in_flight = False
             _set_status("failed")
             msg = (
@@ -116,11 +151,22 @@ class UpdateMixin:
                 QMessageBox.warning(ui_parent, "Check Failed", "Could not check for updates. Please check your internet connection.")
                 return
 
-            remote_sha = stdout.split()[0]
+            remote_sha = stdout.split()[0].strip()
 
-            if local_sha and remote_sha and (remote_sha == local_sha or remote_sha.startswith(local_sha) or local_sha.startswith(remote_sha)):
+            if self._sha_matches(running_sha, remote_sha):
                 _set_status("up_to_date")
-                QMessageBox.information(ui_parent, "No Updates", f"You are already using the latest version. ({local_sha[:8]})")
+                QMessageBox.information(
+                    ui_parent, "No Updates",
+                    f"You are already using the latest version. ({running_sha[:8]})")
+            elif (
+                disk_sha
+                and self._sha_matches(disk_sha, remote_sha)
+                and not self._sha_matches(disk_sha, running_sha)
+            ):
+                _set_status("restart_required", remote_sha)
+                QMessageBox.information(
+                    ui_parent, "Restart Required",
+                    f"Update downloaded — restart to load {remote_sha[:8]}.")
             else:
                 _set_status("available", remote_sha)
                 cmd = build_update_command(tool_dir, is_pip=not is_git_install)

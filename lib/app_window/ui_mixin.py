@@ -996,7 +996,7 @@ class UIMixin:
         elif state == "restart_required":
             text = "Restart required"
             style = "color: orange; font-weight: bold;"
-            tooltip = "Restart the tool to apply the update."
+            tooltip = "Restart the tool to load the downloaded update."
             auto_hide = False
         else:
             label.clear()

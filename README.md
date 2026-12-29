@@ -317,6 +317,8 @@ This project is actively under development, with new features and improvements a
 2. If a newer version is available, click **Update Now** — a progress bar runs while the tool updates itself, then reports success or failure.
 3. Restart the tool to apply the update.
 
+The version shown in the status bar, Help dialog, and update checks is the **running version** loaded when the session started. If the source checkout or pip package is updated outside the app while it is running, **Check for updates** compares against that running version: when the on-disk copy already matches GitHub it reports **Update downloaded — restart to load `<sha>`** instead of claiming no update is available.
+
 #### Automatic startup check
 
 The status bar always shows the running tool's version, for example **Version: c45afba**. By default, the tool checks for updates in the background when it starts, and the status indicator reflects each state:
@@ -325,7 +327,7 @@ The status bar always shows the running tool's version, for example **Version: c
 - **Up to date** — the running version matches the latest remote commit. This confirmation stays visible for 5 seconds, then hides so only the version remains.
 - **Update available: \<remote-sha\>** — a newer version exists (orange, persistent). Use **Configure → Check for updates** to apply it.
 - **Update check failed** — the remote could not be reached (persistent; hover for details).
-- **Restart required** — an in-app update completed successfully; restart to use the new version.
+- **Restart required** — an update completed or was already downloaded outside the app; restart to load the new version.
 
 Running **Configure → Check for updates** manually updates the same indicator. To disable the automatic startup check, uncheck **Configure → Check for updates at startup** (also available in **Configure → Preferences… → Updates**). The preference is remembered across sessions.
 
