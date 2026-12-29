@@ -316,6 +316,33 @@ class TestRemoteDialogsAndBranchesWindow(MultiRemoteFixture):
         self.assertIn("remote branch", dlg.header.text().lower())
 
         row = names.index("upstream/remote-feature")
+        local_row = names.index("main")
+
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QPalette
+        from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
+
+        self.assertFalse(dlg.table.item(local_row, 1).data(Qt.UserRole))
+        self.assertTrue(dlg.table.item(row, 1).data(Qt.UserRole))
+
+        delegate = dlg.table.itemDelegateForColumn(1)
+        remote_opt = QStyleOptionViewItem()
+        delegate.initStyleOption(
+            remote_opt, dlg.table.model().index(row, 1))
+        self.assertEqual(
+            remote_opt.palette.color(QPalette.Text).name(), "#ffb74d")
+        selected_opt = QStyleOptionViewItem()
+        selected_opt.state |= QStyle.State_Selected
+        delegate.initStyleOption(
+            selected_opt, dlg.table.model().index(row, 1))
+        self.assertNotEqual(
+            selected_opt.palette.color(QPalette.Text).name(), "#ffb74d")
+        local_opt = QStyleOptionViewItem()
+        delegate.initStyleOption(
+            local_opt, dlg.table.model().index(local_row, 1))
+        self.assertNotEqual(
+            local_opt.palette.color(QPalette.Text).name(), "#ffb74d")
+
         dlg.table.selectRow(row)
         selected = dlg.selected_branch
         self.assertTrue(selected["is_remote"])

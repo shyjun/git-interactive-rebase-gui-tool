@@ -22,6 +22,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QRadioButton,
     QSpinBox,
+    QStyle,
+    QStyledItemDelegate,
     QTableWidget,
     QTableWidgetItem,
     QTextEdit,
@@ -29,6 +31,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QPalette
 
 from lib.git_helpers import (
     commit_exists,
@@ -537,6 +540,22 @@ class CreateBranchDialog(QDialog):
         self.accept()
 
 
+class _BranchNameDelegate(QStyledItemDelegate):
+    """Color remote branch names while keeping local branches normal."""
+
+    def __init__(self, is_dark, parent=None):
+        super().__init__(parent)
+        self._remote_color = (
+            QColor("#ffb74d") if is_dark else QColor("#e65100")
+        )
+
+    def initStyleOption(self, option, index):
+        super().initStyleOption(option, index)
+        if index.data(Qt.UserRole) and not (
+                option.state & QStyle.State_Selected):
+            option.palette.setColor(QPalette.Text, self._remote_color)
+
+
 class BranchesDialog(QDialog):
     """Branch window: switch/browse locals and remotes; rename/delete locals."""
 
@@ -574,6 +593,8 @@ class BranchesDialog(QDialog):
         self.table.setHorizontalHeaderLabels(
             ["Current", "Branch", "Tip SHA", "Subject"])
         self.table.setFont(mono_font(self.font_size, family=self.font_family))
+        self.table.setItemDelegateForColumn(
+            1, _BranchNameDelegate(self._is_dark, self.table))
         if self._is_dark:
             self.table.setStyleSheet("""
                 QTableWidget {
@@ -754,6 +775,8 @@ class BranchesDialog(QDialog):
                     item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                     if col == 0:
                         item.setTextAlignment(Qt.AlignCenter)
+                    if col == 1:
+                        item.setData(Qt.UserRole, bool(branch.get("is_remote")))
                     self.table.setItem(row, col, item)
         finally:
             self.table.blockSignals(False)

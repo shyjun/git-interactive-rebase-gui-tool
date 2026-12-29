@@ -1696,6 +1696,8 @@ Manage local branches and browse/check out remote-tracking branches: create, swi
 
 **Ordering:** Local branches come first — the current branch first, then alphabetically (case-insensitive). Remote-tracking branches from every configured remote follow, alphabetically. Symbolic `*/HEAD` refs are excluded.
 
+**Styling:** Local branch names use the normal table text color. Remote branch names are subtly tinted with the same remote-branch color used in the history view (orange), while selected rows keep the standard selection text color for readability.
+
 **Buttons and remote rows:**
 
 | Button | Behavior |

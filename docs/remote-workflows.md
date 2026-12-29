@@ -162,7 +162,7 @@ The same flow works for a uniquely matching short name. Checkout still requires 
 **Repo → Branches…** now lists both local and remote-tracking branches:
 
 - Local branches appear first, with the current branch at the top, then alphabetically. They support **Switch to**, **Browse branch**, **Rename…**, and **Delete Branch** as before.
-- Remote branches from every configured remote appear after local branches, alphabetically. Their remote entries are read-only:
+- Remote branches from every configured remote appear after local branches, alphabetically. Their branch names are subtly tinted with the remote color (local names stay normal), while selected rows keep the standard selection text color. Remote entries are read-only:
   - **Switch to** is enabled and creates a local tracking branch through the normal checkout flow.
   - **Browse branch** is enabled and opens a read-only history window for that remote branch.
   - **Rename…** and **Delete Branch** are disabled.
