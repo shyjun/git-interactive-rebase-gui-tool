@@ -773,7 +773,7 @@ class StashMixin:
         if stash_sha is None:
             QMessageBox.critical(self, "Stash Failed", f"Failed to stash changes:\n{err}")
             return
-        if stash_sha == STASH_NOTHING_STASHED:
+        if stash_sha is STASH_NOTHING_STASHED:
             QMessageBox.information(self, "Nothing to Stash", "No changes to stash.")
             return
         self.load_history()
