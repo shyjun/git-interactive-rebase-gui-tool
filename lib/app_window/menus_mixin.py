@@ -168,6 +168,7 @@ class MenusMixin:
         _log(f"[startup_check] auto-check updates {'enabled' if checked else 'disabled'}")
 
     def _handle_startup_update_result(self, remote_sha):
+        self._update_in_flight = False
         if not remote_sha:
             _log("[startup_check] network error or no response, skipping", flush=True)
             self._set_update_status("failed")
@@ -201,6 +202,10 @@ class MenusMixin:
         if self.browse_mode:
             _log("[startup_check] browse mode, skipping")
             return
+        if getattr(self, "_update_in_flight", False):
+            _log("[startup_check] update check already in flight, skipping")
+            return
+        self._update_in_flight = True
         from PySide6.QtCore import (
             QThread,
             Signal,

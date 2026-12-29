@@ -231,6 +231,7 @@ class UpdateMixin:
                     f"{message}\n\nPlease restart the tool to apply the update."
                 )
             else:
+                self._set_update_status("failed")
                 if on_status is not None:
                     try:
                         on_status("failed", None)

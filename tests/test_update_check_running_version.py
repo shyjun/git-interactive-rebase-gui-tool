@@ -54,6 +54,18 @@ class _FakeProgressDialog:
         pass
 
 
+class _FakeUpdateWorker:
+    instances = []
+
+    def __init__(self, tool_dir):
+        self.tool_dir = tool_dir
+        self.update_finished = _FakeSignal()
+        _FakeUpdateWorker.instances.append(self)
+
+    def start(self):
+        pass
+
+
 class _UpdateHarness(QWidget, UpdateMixin):
     def __init__(self, running_full, running_short=None):
         super().__init__()
@@ -162,6 +174,35 @@ class TestUpdateCheckRunningVersion(unittest.TestCase):
         title, message = info.call_args[0][1:]
         self.assertEqual(title, "No Updates")
         self.assertIn("d7198b6", message)
+        self.assertFalse(win._update_in_flight)
+
+    def test_self_update_failure_sets_failed_status(self):
+        _FakeUpdateWorker.instances.clear()
+        win = _UpdateHarness("5205107a" + "0" * 32)
+        self.addCleanup(win.deleteLater)
+        callback_statuses = []
+        with (
+            patch(
+                "lib.app_window.update_mixin.ProgressDialog",
+                _FakeProgressDialog,
+            ),
+            patch(
+                "lib.app_window.update_mixin.SelfUpdateWorker",
+                _FakeUpdateWorker,
+            ),
+            patch("lib.app_window.update_mixin.QMessageBox") as msgbox,
+        ):
+            win._run_self_update(
+                "/tmp/tool",
+                on_status=lambda state, sha=None: callback_statuses.append(
+                    (state, sha)),
+            )
+            worker = _FakeUpdateWorker.instances[-1]
+            worker.update_finished.emit(False, "update failed")
+
+        self.assertIn(("failed", None), win.statuses)
+        self.assertIn(("failed", None), callback_statuses)
+        msgbox.critical.assert_called_once()
         self.assertFalse(win._update_in_flight)
 
     def test_local_ahead_check_is_skipped_for_non_git_installs(self):

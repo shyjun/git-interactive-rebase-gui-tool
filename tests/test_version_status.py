@@ -136,6 +136,19 @@ class TestVersionStatus(unittest.TestCase):
         self.assertFalse(self.win.update_label.isHidden())
         self.assertIn("Update check failed", self.win.update_label.text())
 
+    def test_startup_result_clears_update_in_flight(self):
+        self.win._update_in_flight = True
+        self.win._handle_startup_update_result("")
+        self.assertFalse(self.win._update_in_flight)
+
+    def test_startup_check_skips_when_check_is_already_in_flight(self):
+        self.win.browse_mode = False
+        self.win._update_in_flight = True
+        with patch.object(self.win, "_set_update_status") as set_status:
+            self.win._check_updates_on_startup()
+        set_status.assert_not_called()
+        self.assertTrue(self.win._update_in_flight)
+
 
 if __name__ == "__main__":
     unittest.main()
