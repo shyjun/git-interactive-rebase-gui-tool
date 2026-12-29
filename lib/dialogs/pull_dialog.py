@@ -26,12 +26,16 @@ class PullDialog(QDialog):
     OPTION_MERGE = "merge"
     OPTION_REBASE = "rebase"
 
-    def __init__(self, parent=None, branch=None):
+    def __init__(self, parent=None, branch=None, upstream=None):
         super().__init__(parent)
         self.setWindowTitle("Pull")
         self.setModal(True)
         self.setMinimumWidth(460)
         self.branch = branch
+        if upstream is None:
+            self.upstream = f"origin/{branch}" if branch else ""
+        else:
+            self.upstream = str(upstream).strip()
 
         self._build_ui()
 
@@ -50,16 +54,25 @@ class PullDialog(QDialog):
         self.icon_label.setToolTip("Fetching updates from the remote.")
         header_layout.addWidget(self.icon_label)
 
-        self.header_title = QLabel("Pull from origin")
+        remote_name = (
+            self.upstream.split("/", 1)[0] if "/" in self.upstream else "")
+        self.header_title = QLabel(
+            f"Pull from {remote_name}" if remote_name else "Pull")
         header_layout.addWidget(self.header_title)
         layout.addLayout(header_layout)
 
         # ── Subtitle ──
-        upstream = f"origin/{self.branch}" if self.branch else "the remote"
-        self.header_subtitle = QLabel(
-            f"Fetch updates from <b>{upstream}</b>, then integrate them "
-            "into your local commits."
-        )
+        if self.upstream:
+            subtitle = (
+                f"Fetch updates from <b>{self.upstream}</b>, then integrate "
+                "them into your local commits."
+            )
+        else:
+            subtitle = (
+                "Fetch updates from the remote, then integrate them into "
+                "your local commits."
+            )
+        self.header_subtitle = QLabel(subtitle)
         self.header_subtitle.setWordWrap(True)
         self.header_subtitle.setStyleSheet("font-size: 13px; color: gray;")
         layout.addWidget(self.header_subtitle)
@@ -78,7 +91,7 @@ class PullDialog(QDialog):
         self.merge_radio = QRadioButton("Fetch and merge  (git pull --no-rebase)")
         self.merge_radio.setChecked(True)
         self.merge_radio.setToolTip(
-            "Fetch, then merge origin into the local branch (creates a merge "
+            "Fetch, then merge the upstream into the local branch (creates a merge "
             "commit when histories diverge). Conflicts are previewed first."
         )
         self.button_group.addButton(self.merge_radio, 1)
@@ -86,7 +99,7 @@ class PullDialog(QDialog):
 
         self.rebase_radio = QRadioButton("Fetch and rebase  (git pull --rebase)")
         self.rebase_radio.setToolTip(
-            "Fetch, then replay local commits on top of origin for a linear "
+            "Fetch, then replay local commits on top of the upstream for a linear "
             "history. Conflicts are previewed first."
         )
         self.button_group.addButton(self.rebase_radio, 2)

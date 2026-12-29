@@ -107,8 +107,10 @@ class _FakePullDialog:
     option = "merge"
     result = 1  # QDialog.Accepted
 
-    def __init__(self, parent=None, branch=None):
-        pass
+    def __init__(self, parent=None, branch=None, upstream=None):
+        self.parent = parent
+        self.branch = branch
+        self.upstream = upstream
 
     def exec(self):
         return type(self).result
@@ -235,6 +237,55 @@ class TestPullFlow(unittest.TestCase):
             _git(repo, "commit", "-m", "local commit")
         return repo
 
+    def _build_fork_repo(self, mode):
+        """Scratch fork workflow: origin=fork, upstream=canonical.
+
+        Local ``main`` tracks ``upstream/main``. In conflict mode both
+        upstream and local modify base.txt; in clean_no_origin mode origin
+        has no main branch at all and upstream adds remote.txt.
+        """
+        self.root = tempfile.mkdtemp(prefix="pullfork_")
+        origin = os.path.join(self.root, "origin.git")
+        upstream = os.path.join(self.root, "upstream.git")
+        repo = os.path.join(self.root, "repo")
+        os.makedirs(repo)
+        for bare in (origin, upstream):
+            subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+            subprocess.run(
+                ["git", "symbolic-ref", "HEAD", "refs/heads/main"],
+                cwd=bare, check=True, capture_output=True)
+        _git(repo, "init", "-qb", "main")
+        with open(os.path.join(repo, "base.txt"), "w") as f:
+            f.write("base\n")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "base")
+        base_sha = self._head(repo)
+        _git(repo, "remote", "add", "origin", origin)
+        _git(repo, "remote", "add", "upstream", upstream)
+        _git(repo, "push", "-q", "upstream", "main")
+        if mode == "conflict":
+            _git(repo, "push", "-q", "origin", "main")
+            _git(repo, "branch", "--set-upstream-to=upstream/main", "main")
+            with open(os.path.join(repo, "base.txt"), "w") as f:
+                f.write("upstream change\n")
+        else:
+            with open(os.path.join(repo, "remote.txt"), "w") as f:
+                f.write("remote work\n")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "remote commit")
+        _git(repo, "push", "-q", "upstream", "main")
+        _git(repo, "reset", "--hard", base_sha)
+        _git(repo, "branch", "--set-upstream-to=upstream/main", "main")
+        if mode == "conflict":
+            with open(os.path.join(repo, "base.txt"), "w") as f:
+                f.write("local change\n")
+        else:
+            with open(os.path.join(repo, "local.txt"), "w") as f:
+                f.write("local work\n")
+        _git(repo, "add", ".")
+        _git(repo, "commit", "-m", "local commit")
+        return repo
+
     def _head(self, repo):
         return _git(repo, "rev-parse", "HEAD").stdout.strip()
 
@@ -289,7 +340,7 @@ class TestPullFlow(unittest.TestCase):
         win = _FakePullWindow(repo)
         win.handle_git_pull()
         self.assertEqual(self._worker_cmds(),
-                         [["git", "fetch", "--progress"], ["git", "pull", "--no-rebase", "--progress"]])
+                         [["git", "fetch", "--progress"], ["git", "pull", "--no-rebase", "--progress", "origin", "main"]])
         infos = [e for e in _FakeMessageBox.events if e[0] == "information"]
         self.assertEqual(len(infos), 1)
         self.assertIn("Success", infos[0][1])
@@ -311,7 +362,7 @@ class TestPullFlow(unittest.TestCase):
         _FakePullDialog.option = "rebase"
         win.handle_git_pull()
         self.assertEqual(self._worker_cmds(),
-                         [["git", "fetch", "--progress"], ["git", "pull", "--rebase", "--progress"]])
+                         [["git", "fetch", "--progress"], ["git", "pull", "--rebase", "--progress", "origin", "main"]])
         infos = [e for e in _FakeMessageBox.events if e[0] == "information"]
         self.assertEqual(len(infos), 1)
         parents = _git(repo, "rev-list", "--parents", "-n", "1",
@@ -334,7 +385,7 @@ class TestPullFlow(unittest.TestCase):
         win = _FakePullWindow(repo)
         win.handle_git_pull()
         self.assertEqual(self._worker_cmds(),
-                         [["git", "fetch", "--progress"], ["git", "pull", "--no-rebase", "--progress"]])
+                         [["git", "fetch", "--progress"], ["git", "pull", "--no-rebase", "--progress", "origin", "main"]])
         self.assertEqual(self._head(repo), origin_sha)
         self.assertIn("load_history", win.calls)
         self.assertEqual(win.last_head, head_before,
@@ -389,6 +440,41 @@ class TestPullFlow(unittest.TestCase):
         self.assertIn("load_history", win.calls,
                       "fetch refreshes the history list")
 
+    def test_fork_upstream_conflict_uses_upstream_preview(self):
+        """When main tracks upstream/main, the conflict pre-check must use
+        upstream/main rather than a stale/clean origin/main."""
+        repo = self._build_fork_repo("conflict")
+        head_before = self._head(repo)
+        win = _FakePullWindow(repo)
+        win.handle_git_pull()
+        self.assertEqual(self._worker_cmds(), [["git", "fetch", "--progress"]])
+        warnings = [e for e in _FakeMessageBox.events if e[0] == "warning"]
+        self.assertEqual(len(warnings), 1, _FakeMessageBox.events)
+        self.assertEqual(warnings[0][1], "Pull May Conflict")
+        self.assertIn("upstream/main", warnings[0][2])
+        self.assertIn("base.txt", warnings[0][2])
+        self.assertEqual(self._head(repo), head_before)
+        self.assertFalse(self._merge_head(repo))
+        self.assertNotIn("save_undo_state", win.calls)
+
+    def test_fork_branch_without_origin_branch_pulls_from_upstream(self):
+        """A branch tracking upstream/main must not require origin/main."""
+        repo = self._build_fork_repo("clean_no_origin")
+        win = _FakePullWindow(repo)
+        win.handle_git_pull()
+        self.assertEqual(
+            self._worker_cmds(),
+            [["git", "fetch", "--progress"],
+             ["git", "pull", "--no-rebase", "--progress", "upstream", "main"]],
+        )
+        infos = [e for e in _FakeMessageBox.events if e[0] == "information"]
+        self.assertEqual(len(infos), 1)
+        self.assertIn("Success", infos[0][1])
+        log = _git(repo, "log", "--oneline").stdout
+        self.assertIn("remote commit", log)
+        self.assertTrue(os.path.exists(os.path.join(repo, "remote.txt")))
+        self.assertIn("save_undo_state", win.calls)
+
     def test_fetch_only_works_without_upstream(self):
         """Fetch-only must not require an origin/<branch> upstream."""
         self.root = tempfile.mkdtemp(prefix="pullflow_")
@@ -434,7 +520,7 @@ class TestPullFlow(unittest.TestCase):
         win = _FakePullWindow(repo)
         win.handle_git_pull()
         self.assertEqual(self._worker_cmds(),
-                         [["git", "fetch", "--progress"], ["git", "pull", "--no-rebase", "--progress"]])
+                         [["git", "fetch", "--progress"], ["git", "pull", "--no-rebase", "--progress", "origin", "main"]])
         for w in _FakeGitWorker.made:
             self.assertEqual(w.timeout, _NET_TIMEOUT,
                              f"{w.cmd} must run with _NET_TIMEOUT")

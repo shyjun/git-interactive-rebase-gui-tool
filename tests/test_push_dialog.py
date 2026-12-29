@@ -36,8 +36,8 @@ class TestPushDialog(unittest.TestCase):
         dlg = PushDialog(is_dark=False, remote="origin")
         self.assertEqual(dlg.get_selected_option(), PushDialog.OPTION_NORMAL)
         cmd, label = dlg.get_git_command()
-        self.assertEqual(cmd, ["git", "push"])
-        self.assertEqual(label, "git push")
+        self.assertEqual(cmd, ["git", "push", "origin"])
+        self.assertEqual(label, "git push origin")
         self.assertTrue(dlg.normal_radio.isChecked())
         self.assertFalse(dlg.force_radio.isChecked())
         self.assertFalse(dlg.lease_radio.isChecked())
@@ -51,8 +51,8 @@ class TestPushDialog(unittest.TestCase):
         dlg.force_radio.setChecked(True)
         self.assertEqual(dlg.get_selected_option(), PushDialog.OPTION_FORCE)
         cmd, label = dlg.get_git_command()
-        self.assertEqual(cmd, ["git", "push", "--force"])
-        self.assertEqual(label, "git push --force")
+        self.assertEqual(cmd, ["git", "push", "--force", "origin"])
+        self.assertEqual(label, "git push --force origin")
 
     def test_select_force_with_lease_push(self):
         if not HAS_PYSIDE:
@@ -63,8 +63,8 @@ class TestPushDialog(unittest.TestCase):
         dlg.lease_radio.setChecked(True)
         self.assertEqual(dlg.get_selected_option(), PushDialog.OPTION_FORCE_WITH_LEASE)
         cmd, label = dlg.get_git_command()
-        self.assertEqual(cmd, ["git", "push", "--force-with-lease"])
-        self.assertEqual(label, "git push --force-with-lease")
+        self.assertEqual(cmd, ["git", "push", "--force-with-lease", "origin"])
+        self.assertEqual(label, "git push --force-with-lease origin")
 
     def test_custom_remote_in_header(self):
         if not HAS_PYSIDE:

@@ -725,16 +725,18 @@ class UIMixin:
         self.squash_group.setLayout(squash_layout)
         layout.addWidget(self.squash_group)
 
-        # Origin group box
-        self.origin_group = QGroupBox("Origin")
+        # Remote/upstream controls group box
+        self.origin_group = QGroupBox("Remote / Upstream")
         self.origin_group.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         origin_layout = QHBoxLayout()
         self.fetch_btn = QPushButton("git fetch/pull")
         self.fetch_btn.setToolTip(
             "Fetch from the remote and integrate changes — choose merge, "
             "rebase, or fetch only.")
-        self.reset_origin_btn = QPushButton("git reset --hard origin")
-        self.reset_origin_btn.setToolTip("Reset hard to the remote-tracking branch.")
+        self.reset_origin_btn = QPushButton("git reset --hard @{upstream}")
+        self.reset_origin_btn.setToolTip(
+            "Reset hard to the branch's resolved upstream tracking ref "
+            "(configured upstream, or origin/<branch> when no upstream is set).")
         self.push_force_btn = QPushButton("git push [--force]")
         self.push_force_btn.setToolTip("Push commits to remote (options: normal, force, force-with-lease).")
         for btn in [self.fetch_btn, self.reset_origin_btn, self.push_force_btn]:

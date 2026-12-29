@@ -22,6 +22,7 @@ from lib.git_helpers import (
     get_branch_history,
     get_commit_stats,
     get_current_branch,
+    get_remotes,
     get_diff_between,
     get_file_history,
     get_file_stats_between,
@@ -34,6 +35,7 @@ from lib.git_helpers import (
     get_local_branches_map,
     get_merge_base,
     get_reflog_history,
+    resolve_branch_upstream,
     get_staged_files,
     get_stash_history,
     get_tags_history,
@@ -405,10 +407,18 @@ class RescanMixin:
         _t = time.monotonic()
         current_branch = get_current_branch(self.repo_path)
         _log(f"[perf] get_current_branch: {time.monotonic()-_t:.3f}s")
+        self._remote_names = get_remotes(self.repo_path)
 
-        # Update origin reset button label with current branch
+        # Update the reset button label with the resolved upstream ref.
         if hasattr(self, 'reset_origin_btn'):
-            self.reset_origin_btn.setText(f"git reset --hard origin/{current_branch}")
+            reset_ref = resolve_branch_upstream(
+                self.repo_path, current_branch)
+            if reset_ref:
+                self.reset_origin_btn.setText(
+                    f"git reset --hard {reset_ref}")
+            else:
+                self.reset_origin_btn.setText(
+                    "git reset --hard (no upstream)")
 
         # Save current row to restore selection
         old_row = self.list_widget.currentRow()

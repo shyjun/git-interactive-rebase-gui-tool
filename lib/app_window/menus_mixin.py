@@ -27,10 +27,11 @@ class MenusMixin:
         checkable actions controlling which markers/columns are visible."""
         menu = QMenu(self)
 
-        self.show_origin_action = QAction("Show Origin", self)
+        self.show_origin_action = QAction("Show Remote Controls", self)
         self.show_origin_action.setCheckable(True)
         self.show_origin_action.setChecked(self.show_origin_options)
-        self.show_origin_action.setToolTip("Show origin markers.")
+        self.show_origin_action.setToolTip(
+            "Show remote controls (fetch/pull, reset to upstream, push).")
         self.show_origin_action.toggled.connect(self.on_origin_visibility_toggled)
 
         self.show_rebase_action = QAction("Show Rebase", self)

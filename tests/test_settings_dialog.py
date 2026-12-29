@@ -155,7 +155,7 @@ class TestSettingsDialog(unittest.TestCase):
         self.assertTrue(dlg.dark_radio.isChecked())
         self.assertFalse(dlg.light_radio.isChecked())
         self.assertEqual(dlg.font_size_spin.value(), 14)
-        self.assertTrue(dlg.visibility_checks["Show Origin"].isChecked())
+        self.assertTrue(dlg.visibility_checks["Show Remote Controls"].isChecked())
         self.assertFalse(dlg.auto_check_updates_checkbox.isChecked())
         self.assertTrue(dlg.signoff_default_checkbox.isChecked())
         self.assertTrue(dlg.custom_radio.isChecked())
@@ -164,14 +164,14 @@ class TestSettingsDialog(unittest.TestCase):
         self.assertTrue(dlg.args_edit.isEnabled())
 
     def test_cancel_discards_changes(self):
-        self.dlg.visibility_checks["Show Origin"].setChecked(True)
+        self.dlg.visibility_checks["Show Remote Controls"].setChecked(True)
         self.dlg.signoff_default_checkbox.setChecked(True)
         self.dlg.auto_check_updates_checkbox.setChecked(False)
         self.dlg.dark_radio.setChecked(True)
         self.dlg.cancel_btn.click()
 
         fresh = self.SettingsDialog(settings=self.settings)
-        self.assertFalse(fresh.visibility_checks["Show Origin"].isChecked())
+        self.assertFalse(fresh.visibility_checks["Show Remote Controls"].isChecked())
         self.assertFalse(fresh.signoff_default_checkbox.isChecked())
         self.assertTrue(fresh.auto_check_updates_checkbox.isChecked())
         self.assertTrue(fresh.light_radio.isChecked())
@@ -183,7 +183,7 @@ class TestSettingsDialog(unittest.TestCase):
         dlg = self.SettingsDialog(parent=parent, settings=self.settings)
         dlg.dark_radio.setChecked(True)
         dlg.font_size_spin.setValue(14)
-        dlg.visibility_checks["Show Origin"].setChecked(True)
+        dlg.visibility_checks["Show Remote Controls"].setChecked(True)
         dlg.signoff_default_checkbox.setChecked(True)
         dlg.auto_check_updates_checkbox.setChecked(False)
         dlg.repo_signoff_off_radio.setChecked(True)
@@ -207,7 +207,7 @@ class TestSettingsDialog(unittest.TestCase):
         reopened = self.SettingsDialog(parent=parent, settings=self.settings)
         self.assertTrue(reopened.dark_radio.isChecked())
         self.assertFalse(reopened.light_radio.isChecked())
-        self.assertTrue(reopened.visibility_checks["Show Origin"].isChecked())
+        self.assertTrue(reopened.visibility_checks["Show Remote Controls"].isChecked())
         self.assertTrue(reopened.repo_signoff_off_radio.isChecked())
         self.assertFalse(reopened.repo_signoff_on_radio.isChecked())
 
@@ -228,7 +228,7 @@ class TestSettingsDialog(unittest.TestCase):
         parent = _DummyParent(scope="browse", browse_mode=True)
         self.addCleanup(parent.deleteLater)
         dlg = self.SettingsDialog(parent=parent, settings=self.settings)
-        for label in ("Show Origin", "Show Rebase", "Show Multi-Select"):
+        for label in ("Show Remote Controls", "Show Rebase", "Show Multi-Select"):
             checkbox = dlg.visibility_checks[label]
             self.assertFalse(checkbox.isChecked())
             self.assertFalse(checkbox.isEnabled())

@@ -35,7 +35,7 @@ from lib.git_helpers import (
     delete_branch,
     get_branch_names,
     get_current_branch,
-    list_local_branches,
+    list_branches,
     local_branch_exists,
     rename_branch,
     validate_branch_name,
@@ -175,7 +175,7 @@ class CheckoutBranchDialog(QDialog):
         self.branch_combo.addItems(get_branch_names(self.repo_path))
         if self.branch_combo.lineEdit():
             self.branch_combo.lineEdit().setPlaceholderText("Select or enter a branch name...")
-        self.branch_combo.setToolTip("Select a local branch or an origin/* branch (creates a local tracking branch).")
+        self.branch_combo.setToolTip("Select a local branch or a <remote>/* branch (creates a local tracking branch).")
         layout.addWidget(self.branch_combo)
 
         ok_btn = QPushButton("OK")
@@ -538,7 +538,7 @@ class CreateBranchDialog(QDialog):
 
 
 class BranchesDialog(QDialog):
-    """Local-branch window: switch/browse, rename, and delete branches."""
+    """Branch window: switch/browse locals and remotes; rename/delete locals."""
 
     changed = Signal()
     switch_requested = Signal(str)
@@ -564,8 +564,10 @@ class BranchesDialog(QDialog):
         layout.setSpacing(8)
 
         header_text = (
-            "Local branches in this repository. Select a branch to rename "
-            "or delete. The current branch cannot be deleted."
+            "Local and remote-tracking branches in this repository. Local "
+            "branches can be switched, renamed, or deleted; remote branches "
+            "can be browsed or checked out as local tracking branches. The "
+            "current branch cannot be deleted."
         )
         if not self.can_modify:
             header_text += (
@@ -639,7 +641,7 @@ class BranchesDialog(QDialog):
         self.table.itemSelectionChanged.connect(self._update_buttons)
         layout.addWidget(self.table)
 
-        self.empty_label = QLabel("No local branches found.")
+        self.empty_label = QLabel("No branches found.")
         self.empty_label.setAlignment(Qt.AlignCenter)
         self.empty_label.hide()
         layout.addWidget(self.empty_label)
@@ -647,12 +649,13 @@ class BranchesDialog(QDialog):
         btn_row = QHBoxLayout()
         btn_row.setSpacing(6)
         self.refresh_btn = QPushButton("Refresh")
-        self.refresh_btn.setToolTip("Reload the local branch list.")
+        self.refresh_btn.setToolTip("Reload the branch list.")
         self.refresh_btn.clicked.connect(self.refresh)
         self.switch_btn = QPushButton("Switch to")
         self.switch_btn.setToolTip(
-            "Switch to the selected local branch. Uses the normal checkout "
-            "safety checks and clears undo/redo history for the old branch.")
+            "Switch to the selected branch. Remote branches create a local "
+            "tracking branch. Uses the normal checkout safety checks and "
+            "clears undo/redo history for the old branch.")
         self.switch_btn.clicked.connect(self._on_switch)
         self.browse_btn = QPushButton("Browse branch")
         self.browse_btn.setToolTip(
@@ -707,7 +710,7 @@ class BranchesDialog(QDialog):
 
     def refresh(self, select_name=None):
         previous = select_name if select_name is not None else self._selected_name()
-        self.branches = list_local_branches(self.repo_path)
+        self.branches = list_branches(self.repo_path)
         self.table.blockSignals(True)
         try:
             self.table.setRowCount(len(self.branches))
@@ -741,12 +744,16 @@ class BranchesDialog(QDialog):
     def _update_buttons(self, *_args):
         selected = self.selected_branch
         has_selected = selected is not None
+        is_remote = bool(selected and selected.get("is_remote"))
+        is_current = bool(selected and selected.get("is_current"))
         self.switch_btn.setEnabled(
-            self.can_modify and has_selected and not selected["is_current"])
+            self.can_modify and has_selected and not is_current)
         self.browse_btn.setEnabled(has_selected)
-        self.rename_btn.setEnabled(self.can_modify and has_selected)
+        self.rename_btn.setEnabled(
+            self.can_modify and has_selected and not is_remote)
         self.delete_btn.setEnabled(
-            self.can_modify and has_selected and not selected["is_current"])
+            self.can_modify and has_selected and not is_current
+            and not is_remote)
 
     def _on_switch(self):
         selected = self.selected_branch
@@ -761,7 +768,7 @@ class BranchesDialog(QDialog):
 
     def _on_rename(self):
         selected = self.selected_branch
-        if not selected:
+        if not selected or selected.get("is_remote"):
             return
         old_name = selected["name"]
         new_name = old_name
@@ -798,7 +805,7 @@ class BranchesDialog(QDialog):
 
     def _on_delete(self):
         selected = self.selected_branch
-        if not selected or selected["is_current"]:
+        if not selected or selected["is_current"] or selected.get("is_remote"):
             return
         name = selected["name"]
         sha = selected["sha"]
@@ -944,7 +951,7 @@ class MergeBaseDialog(QDialog):
         self.branch_combo.addItem("")
         self.branch_combo.addItems(get_branch_names(repo_path))
         if self.branch_combo.lineEdit():
-            self.branch_combo.lineEdit().setPlaceholderText("e.g. origin/main, master")
+            self.branch_combo.lineEdit().setPlaceholderText("e.g. upstream/main, origin/dev, master")
         self.branch_combo.setToolTip("Pick the branch to find the merge-base against.")
         layout.addWidget(self.branch_combo)
 
@@ -1035,7 +1042,7 @@ class RefTargetDialog(QDialog):
             self.ref_combo.addItem(name)
         if self.ref_combo.lineEdit():
             self.ref_combo.lineEdit().setPlaceholderText(
-                "e.g. feature/login, origin/dev, v1.2.3, or a commit SHA")
+                "e.g. feature/login, upstream/main, v1.2.3, or a commit SHA")
         self.ref_combo.setToolTip("Pick a branch, or type any tag, SHA, or HEAD~n.")
         layout.addWidget(self.ref_combo)
 

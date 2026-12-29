@@ -12,25 +12,202 @@ def get_current_branch(repo_path):
     except:
         return "Unknown"
 
+
+def get_remotes(repo_path):
+    """Returns configured remote names, preserving git's order."""
+    try:
+        result = subprocess.run(
+            ["git", "remote"], cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode != 0:
+            return []
+        return [line.strip() for line in result.stdout.splitlines()
+                if line.strip()]
+    except Exception:
+        return []
+
+
+def _remote_ref_exists(repo_path, ref_name):
+    """True when ``refs/remotes/<ref_name>`` exists."""
+    if not ref_name:
+        return False
+    try:
+        result = subprocess.run(
+            ["git", "show-ref", "--verify", "--quiet",
+             f"refs/remotes/{ref_name}"],
+            cwd=repo_path, capture_output=True,
+        )
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
+def _ref_exists(repo_path, ref_name):
+    """True when *ref_name* resolves to an existing ref or commit."""
+    if not ref_name:
+        return False
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", ref_name],
+            cwd=repo_path, capture_output=True,
+        )
+        return result.returncode == 0
+    except Exception:
+        return False
+
+
+def get_branch_upstream(repo_path, branch=None):
+    """Returns the branch's configured upstream short ref, or ``""``.
+
+    The result looks like ``origin/main`` or ``upstream/main`` and comes
+    directly from Git's branch configuration.
+    """
+    if branch is None:
+        branch = get_current_branch(repo_path)
+    if not branch or branch in ("DETACHED", "Unknown"):
+        return ""
+    try:
+        result = subprocess.run(
+            ["git", "for-each-ref", "--format=%(upstream:short)",
+             f"refs/heads/{branch}"],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode != 0:
+            return ""
+        lines = [line.strip() for line in result.stdout.splitlines()
+                 if line.strip()]
+        return lines[0] if lines else ""
+    except Exception:
+        return ""
+
+
+def resolve_branch_upstream(repo_path, branch=None, fallback_remote="origin"):
+    """Returns the remote-tracking ref to use as *branch*'s upstream.
+
+    Prefers the branch's configured upstream. When no upstream is configured,
+    falls back to ``<fallback_remote>/<branch>`` if it exists, or to the only
+    matching remote-tracking branch when exactly one remote has that branch
+    name. Returns ``""`` when the target is missing or ambiguous.
+    """
+    if branch is None:
+        branch = get_current_branch(repo_path)
+    if not branch or branch in ("DETACHED", "Unknown"):
+        return ""
+    configured = get_branch_upstream(repo_path, branch)
+    if configured:
+        return configured if _ref_exists(repo_path, configured) else ""
+    candidates = []
+    for remote in get_remotes(repo_path):
+        candidate = f"{remote}/{branch}"
+        if _remote_ref_exists(repo_path, candidate):
+            candidates.append(candidate)
+    if fallback_remote:
+        preferred = f"{fallback_remote}/{branch}"
+        if preferred in candidates:
+            return preferred
+    if len(candidates) == 1:
+        return candidates[0]
+    return ""
+
+
+def split_remote_branch_ref(repo_path, ref_name):
+    """Split ``upstream/feature/x`` into ``('upstream', 'feature/x')``.
+
+    Configured remote names (including names containing ``/``) are matched
+    longest-first; if no configured remote matches, the first slash is used.
+    """
+    ref = str(ref_name or "").strip()
+    if ref.startswith("refs/remotes/"):
+        ref = ref[len("refs/remotes/"):]
+    for remote in sorted(get_remotes(repo_path), key=len, reverse=True):
+        if remote and ref.startswith(f"{remote}/"):
+            return remote, ref[len(remote) + 1:]
+    if "/" in ref:
+        return ref.split("/", 1)
+    return "", ref
+
+
+def _git_config_value(repo_path, key):
+    try:
+        result = subprocess.run(
+            ["git", "config", "--get", key], cwd=repo_path,
+            capture_output=True, text=True, encoding="utf-8",
+            errors="replace",
+        )
+        if result.returncode == 0:
+            return result.stdout.strip()
+    except Exception:
+        pass
+    return ""
+
+
+def get_push_remote(repo_path, branch=None):
+    """Returns the remote ``git push`` should target for *branch*.
+
+    Follows Git's precedence: ``branch.<name>.pushRemote``,
+    ``remote.pushDefault``, ``branch.<name>.remote``, then ``origin`` (or the
+    first configured remote when no remote is named ``origin``).
+    """
+    if branch is None:
+        branch = get_current_branch(repo_path)
+    remotes = get_remotes(repo_path)
+    if branch and branch not in ("DETACHED", "Unknown"):
+        for key in (
+            f"branch.{branch}.pushRemote",
+            "remote.pushDefault",
+            f"branch.{branch}.remote",
+        ):
+            value = _git_config_value(repo_path, key)
+            if value and value != "." and (not remotes or value in remotes):
+                return value
+    if "origin" in remotes:
+        return "origin"
+    return remotes[0] if remotes else "origin"
+
+
 def get_local_branches_map(repo_path, current_branch=None, extra_remotes=None):
     """Returns a dict mapping short_sha to a list of branch names (local + specific remotes).
 
-    Queries only the local branches plus the 3 target remote refs (master,
-    main, current_branch) instead of enumerating every origin/* tracking ref,
-    which is much faster on repos with many remote branches.
+    Queries the local branches plus master/main/current-branch refs on every
+    configured remote (and the current branch's configured upstream), instead
+    of enumerating every remote-tracking ref, which is much faster on repos
+    with many remote branches.
     """
     try:
         if current_branch is None:
             current_branch = get_current_branch(repo_path)
 
-        # Build the list of remote ref patterns to query
-        remote_patterns = ["refs/remotes/origin/master", "refs/remotes/origin/main"]
-        if current_branch and current_branch != "DETACHED":
-            remote_patterns.append(f"refs/remotes/origin/{current_branch}")
+        # Build the list of remote ref patterns to query across every remote.
+        remote_patterns = []
+        valid_current = bool(
+            current_branch and current_branch not in ("DETACHED", "Unknown"))
+        for remote in get_remotes(repo_path):
+            remote_patterns.append(f"refs/remotes/{remote}/master")
+            remote_patterns.append(f"refs/remotes/{remote}/main")
+            if valid_current:
+                remote_patterns.append(
+                    f"refs/remotes/{remote}/{current_branch}")
+        if valid_current:
+            upstream = get_branch_upstream(repo_path, current_branch)
+            if upstream and _ref_exists(repo_path, upstream):
+                if not upstream.startswith("refs/remotes/"):
+                    upstream = f"refs/remotes/{upstream}"
+                remote_patterns.append(upstream)
         if extra_remotes:
             for r in extra_remotes:
-                if r.startswith("origin/"):
+                r = str(r or "").strip()
+                if not r:
+                    continue
+                if r.startswith("refs/remotes/"):
+                    remote_patterns.append(r)
+                elif r.startswith("refs/heads/") or r.startswith("refs/tags/"):
+                    continue
+                elif "/" in r and _remote_ref_exists(repo_path, r):
                     remote_patterns.append(f"refs/remotes/{r}")
+        # De-duplicate while keeping deterministic order.
+        remote_patterns = list(dict.fromkeys(remote_patterns))
 
         cmd = ["git", "for-each-ref", "--format=%(objectname:short) %(refname:short)",
                "refs/heads/"] + remote_patterns
@@ -205,25 +382,32 @@ def commit_exists(repo_path, commit_id):
 def branch_exists(repo_path, branch_name):
     """Checks if a local or remote branch exists.
 
-    Accepts either a short name (``feature``) or an already-qualified remote
-    name (``origin/feature``).
+    Accepts a short name (``feature``) or a qualified remote branch from any
+    configured remote (``origin/feature``, ``upstream/feature``).
     """
+    if not branch_name:
+        return False
     try:
-        # Check local branch
-        cmd = ["git", "show-ref", "--verify", f"refs/heads/{branch_name}"]
-        result = subprocess.run(cmd, cwd=repo_path, capture_output=True)
-        if result.returncode == 0:
-            return True
-        # Check remote branch (origin) for a short name like "feature"
-        cmd = ["git", "show-ref", "--verify", f"refs/remotes/origin/{branch_name}"]
-        result = subprocess.run(cmd, cwd=repo_path, capture_output=True, encoding='utf-8', errors='replace')
-        if result.returncode == 0:
-            return True
-        # Check an already-qualified remote name like "origin/feature"
-        cmd = ["git", "show-ref", "--verify", f"refs/remotes/{branch_name}"]
-        result = subprocess.run(cmd, cwd=repo_path, capture_output=True, encoding='utf-8', errors='replace')
-        return result.returncode == 0
-    except:
+        for ref in (f"refs/heads/{branch_name}",
+                    f"refs/remotes/{branch_name}"):
+            result = subprocess.run(
+                ["git", "show-ref", "--verify", ref],
+                cwd=repo_path, capture_output=True,
+            )
+            if result.returncode == 0:
+                return True
+        for remote in get_remotes(repo_path):
+            result = subprocess.run(
+                ["git", "show-ref", "--verify",
+                 f"refs/remotes/{remote}/{branch_name}"],
+                cwd=repo_path, capture_output=True,
+            )
+            if result.returncode == 0:
+                return True
+        # Preserve conventional fallback even when only stale tracking refs
+        # for origin exist.
+        return _remote_ref_exists(repo_path, f"origin/{branch_name}")
+    except Exception:
         return False
 
 
@@ -331,6 +515,52 @@ def list_local_branches(repo_path):
         return []
 
 
+def list_branches(repo_path, include_remote=True):
+    """Return local branches followed by remote-tracking branches.
+
+    Every entry has ``name``, ``sha``, ``subject``, ``is_current`` and
+    ``is_remote``. Remote entries include branches from every configured
+    remote and are sorted alphabetically after the local branches.
+    """
+    branches = list_local_branches(repo_path)
+    for branch in branches:
+        branch["is_remote"] = False
+    if not include_remote:
+        return branches
+    try:
+        result = subprocess.run(
+            ["git", "for-each-ref",
+             "--format=%(refname:short)\t%(objectname:short)\t%(subject)",
+             "refs/remotes/"],
+            cwd=repo_path, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode != 0:
+            return branches
+        remote_branches = []
+        for line in result.stdout.splitlines():
+            if not line.strip():
+                continue
+            parts = line.split("\t", 2)
+            if len(parts) < 2:
+                continue
+            name = parts[0]
+            if not name or name.endswith("/HEAD"):
+                continue
+            remote_branches.append({
+                "name": name,
+                "sha": parts[1],
+                "subject": parts[2] if len(parts) > 2 else "",
+                "is_current": False,
+                "is_remote": True,
+            })
+        remote_branches.sort(key=lambda b: b["name"].casefold())
+        branches.extend(remote_branches)
+    except Exception as exc:
+        _log(f"[git_helpers] list_branches failed: {exc}")
+    return branches
+
+
 def rename_branch(repo_path, old_name, new_name):
     """Rename a local branch. Returns ``(ok, error_message)``."""
     old = (old_name or "").strip()
@@ -384,38 +614,47 @@ def normalize_branch_ref(repo_path, branch_name):
     """Converts a user-typed branch name into a ref that ``git log`` accepts.
 
     Returns the name unchanged when it resolves to a local or qualified
-    remote ref; otherwise, if only ``origin/<name>`` exists, returns
-    ``origin/<name>`` so the history loads deterministically instead of relying
-    on git's DWIM guessing (which can be ambiguous with multiple remotes).
+    remote ref. Otherwise, if the short name exists on a remote, returns the
+    qualified ``<remote>/<name>`` so history loads deterministically instead
+    of relying on git's DWIM guessing (which is ambiguous with multiple
+    remotes). When several remotes match, ``origin`` is preferred.
     """
     try:
         cmd = ["git", "show-ref", "--verify", f"refs/heads/{branch_name}"]
         if subprocess.run(cmd, cwd=repo_path, capture_output=True).returncode == 0:
             return branch_name
-        cmd = ["git", "show-ref", "--verify", f"refs/remotes/{branch_name}"]
-        if subprocess.run(cmd, cwd=repo_path, capture_output=True).returncode == 0:
+        if _remote_ref_exists(repo_path, branch_name):
             return branch_name
-        cmd = ["git", "show-ref", "--verify", f"refs/remotes/origin/{branch_name}"]
-        if subprocess.run(cmd, cwd=repo_path, capture_output=True).returncode == 0:
-            return f"origin/{branch_name}"
+        matches = []
+        for remote in get_remotes(repo_path):
+            candidate = f"{remote}/{branch_name}"
+            if _remote_ref_exists(repo_path, candidate):
+                matches.append(candidate)
+        if len(matches) == 1:
+            return matches[0]
+        if matches:
+            for candidate in matches:
+                if candidate.startswith("origin/"):
+                    return candidate
+            return matches[0]
     except Exception:
         pass
     return branch_name
 
 
 def get_branch_names(repo_path, include_remote=True):
-    """Returns branch display names (local ones, plus ``origin/...`` remote ones)."""
+    """Returns local branch names plus remote ones from every remote."""
     try:
         patterns = ["refs/heads/"]
         if include_remote:
-            patterns.append("refs/remotes/origin/")
+            patterns.append("refs/remotes/")
         cmd = ["git", "for-each-ref", "--format=%(refname:short)"] + patterns
         result = subprocess.run(cmd, cwd=repo_path, capture_output=True, text=True,
                                 check=True, encoding='utf-8', errors='replace')
         names = []
-        for line in result.stdout.strip().split('\n'):
+        for line in result.stdout.splitlines():
             name = line.strip()
-            if not name or name == "origin/HEAD" or name.endswith("/HEAD"):
+            if not name or name.endswith("/HEAD"):
                 continue
             names.append(name)
         return names
@@ -435,24 +674,32 @@ def resolve_ref(repo_path, ref):
 
 
 def checkout_branch(repo_path, branch_name):
-    """Checks out a local branch or creates a local tracking branch for ``origin/<branch>``.
+    """Checks out a local branch or creates a local tracking branch.
 
-    Returns ``(ok, error_message)``.
+    Remote branches from any configured remote (``origin/feature``,
+    ``upstream/feature``) create a local tracking branch; a unique short name
+    is resolved to its remote first. Returns ``(ok, error_message)``.
     """
-    if branch_name.startswith("origin/"):
-        local_name = branch_name[len("origin/"):]
-        has_local = subprocess.run(
-            ["git", "show-ref", "--verify", "--quiet", f"refs/heads/{local_name}"],
-            cwd=repo_path, capture_output=True,
-        ).returncode == 0
-        if has_local:
-            return False, (
-                f"Local branch '{local_name}' already exists. "
-                f"Select '{local_name}' instead of '{branch_name}'."
-            )
-        cmd = ["git", "checkout", "-t", branch_name]
-    else:
+    if local_branch_exists(repo_path, branch_name):
         cmd = ["git", "checkout", branch_name]
+    else:
+        remote_ref = branch_name if _remote_ref_exists(repo_path, branch_name) else ""
+        if not remote_ref:
+            normalized = normalize_branch_ref(repo_path, branch_name)
+            if normalized != branch_name and _remote_ref_exists(
+                    repo_path, normalized):
+                remote_ref = normalized
+        if remote_ref:
+            _remote, local_name = split_remote_branch_ref(
+                repo_path, remote_ref)
+            if local_branch_exists(repo_path, local_name):
+                return False, (
+                    f"Local branch '{local_name}' already exists. "
+                    f"Select '{local_name}' instead of '{branch_name}'."
+                )
+            cmd = ["git", "checkout", "-t", remote_ref]
+        else:
+            cmd = ["git", "checkout", branch_name]
     try:
         result = subprocess.run(
             cmd, cwd=repo_path, capture_output=True, text=True,

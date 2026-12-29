@@ -20,6 +20,11 @@ from .history import (
 
 from .branches import (
     get_current_branch,
+    get_remotes,
+    get_branch_upstream,
+    resolve_branch_upstream,
+    split_remote_branch_ref,
+    get_push_remote,
     get_local_branches_map,
     get_tags_map,
     get_head_sha,
@@ -33,6 +38,7 @@ from .branches import (
     local_branch_exists,
     create_branch,
     list_local_branches,
+    list_branches,
     rename_branch,
     delete_branch,
     normalize_branch_ref,

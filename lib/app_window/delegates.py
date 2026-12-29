@@ -122,8 +122,12 @@ class CommitItemDelegate(QStyledItemDelegate):
 
         if branch_text:
             branches = branch_text.split(", ")
+            remote_names = getattr(main_win, "_remote_names", None)
+            if not remote_names:
+                remote_names = ("origin",)
             for br in branches:
-                is_remote = br.startswith("origin/")
+                is_remote = any(
+                    br.startswith(f"{remote}/") for remote in remote_names)
                 if is_remote:
                     color = QColor("#ffb74d") if is_dark else QColor("#e65100")
                 else:

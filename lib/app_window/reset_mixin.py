@@ -7,10 +7,14 @@ from PySide6.QtWidgets import (
 )
 from lib.git_helpers import (
     branch_exists,
+    get_branch_upstream,
     get_current_branch,
-    get_full_head_sha,
+    get_push_remote,
+    get_remotes,
     merge_would_conflict,
     rebase_in_progress,
+    resolve_branch_upstream,
+    split_remote_branch_ref,
 )
 from lib.dialogs import ProgressDialog, PullDialog, PushDialog, RefTargetDialog
 from lib.app_window.workers import GitWorker, _NET_TIMEOUT, ABORTED
@@ -18,16 +22,21 @@ from lib.app_window.helpers import _log
 
 
 class ResetMixin:
-    def handle_git_fetch(self):
-        """Runs git fetch."""
-        _log("Running git fetch...")
+    def handle_git_fetch(self, remote=None):
+        """Runs git fetch, optionally from a specific remote."""
+        if not isinstance(remote, str) or not remote.strip():
+            remote = ""
+        cmd = ["git", "fetch", "--progress"]
+        if remote:
+            cmd.append(remote)
+        _log("Running git fetch" + (f" {remote}..." if remote else "..."))
         self.progress_dialog = ProgressDialog(
             "Git Fetching", "git fetch in progress...", self, abortable=True)
 
         if not hasattr(self, '_active_workers'):
             self._active_workers = set()
 
-        worker = GitWorker(["git", "fetch", "--progress"], self.repo_path,
+        worker = GitWorker(cmd, self.repo_path,
                            timeout=_NET_TIMEOUT, progress=True)
         self._active_workers.add(worker)
         worker.git_finished.connect(lambda *a: self._active_workers.discard(worker))
@@ -71,23 +80,28 @@ class ResetMixin:
             return
 
         branch = get_current_branch(self.repo_path)
-        dialog = PullDialog(self, branch=branch)
+        configured_upstream = get_branch_upstream(self.repo_path, branch)
+        upstream = resolve_branch_upstream(self.repo_path, branch)
+        fallback_fetch_remote = ""
+        if upstream and not configured_upstream:
+            fallback_fetch_remote, _ = split_remote_branch_ref(
+                self.repo_path, upstream)
+        dialog = PullDialog(self, branch=branch, upstream=upstream)
         if dialog.exec() != QDialog.Accepted:
             return
         option = dialog.get_selected_option()
 
         if option == PullDialog.OPTION_FETCH:
-            self.handle_git_fetch()
+            self.handle_git_fetch(fallback_fetch_remote or None)
             return
 
-        if not branch or branch == "DETACHED":
+        if not branch or branch in ("DETACHED", "Unknown"):
             QMessageBox.warning(self, "Pull", "Not currently on a branch; cannot pull.")
             return
-        upstream = f"origin/{branch}"
-        if not branch_exists(self.repo_path, upstream):
+        if not upstream:
             QMessageBox.warning(
                 self, "Pull",
-                f"No upstream branch '{upstream}' found.\n"
+                f"No upstream branch found for '{branch}'.\n"
                 "Fetch first, or set up an upstream for this branch."
             )
             return
@@ -101,7 +115,10 @@ class ResetMixin:
         if not hasattr(self, '_active_workers'):
             self._active_workers = set()
 
-        worker = GitWorker(["git", "fetch", "--progress"], self.repo_path,
+        fetch_cmd = ["git", "fetch", "--progress"]
+        if fallback_fetch_remote:
+            fetch_cmd.append(fallback_fetch_remote)
+        worker = GitWorker(fetch_cmd, self.repo_path,
                            timeout=_NET_TIMEOUT, progress=True)
         self._active_workers.add(worker)
         worker.git_finished.connect(lambda *a: self._active_workers.discard(worker))
@@ -133,7 +150,17 @@ class ResetMixin:
             return
 
         branch = get_current_branch(self.repo_path)
-        upstream = f"origin/{branch}"
+        if not branch or branch in ("DETACHED", "Unknown"):
+            QMessageBox.warning(self, "Pull", "Not currently on a branch; cannot pull.")
+            return
+        upstream = resolve_branch_upstream(self.repo_path, branch)
+        if not upstream:
+            QMessageBox.warning(
+                self, "Pull",
+                f"No upstream branch found for '{branch}'.\n"
+                "Fetch first, or set up an upstream for this branch."
+            )
+            return
         rebase = getattr(self, '_pull_rebase', False)
         label = "git pull --rebase" if rebase else "git pull"
 
@@ -162,8 +189,13 @@ class ResetMixin:
 
         # git >= 2.27 refuses plain `git pull` on divergent branches without an
         # explicit strategy; --no-rebase (= merge) matches the default behavior.
+        # Pass the resolved remote and branch explicitly so pull works even
+        # when the upstream was resolved by fallback rather than branch config.
         strategy = "--rebase" if rebase else "--no-rebase"
+        remote, remote_branch = split_remote_branch_ref(self.repo_path, upstream)
         cmd = ["git", "pull", strategy, "--progress"]
+        if remote and remote_branch:
+            cmd.extend([remote, remote_branch])
         worker = GitWorker(cmd, self.repo_path, timeout=_NET_TIMEOUT, progress=True)
         self._active_workers.add(worker)
         worker.git_finished.connect(lambda *a: self._active_workers.discard(worker))
@@ -199,45 +231,55 @@ class ResetMixin:
 
 
     def handle_git_reset_hard_origin(self):
-        """Runs git reset --hard origin/<current_branch>."""
+        """Runs git reset --hard to the current branch's resolved upstream."""
         if not self._check_not_viewer_mode():
             return
         branch = get_current_branch(self.repo_path)
-        origin_ref = f"origin/{branch}"
+        if not branch or branch in ("DETACHED", "Unknown"):
+            QMessageBox.warning(self, "Reset", "Not currently on a branch; cannot reset to upstream.")
+            return
+        upstream_ref = resolve_branch_upstream(self.repo_path, branch)
+        if not upstream_ref:
+            QMessageBox.warning(
+                self, "No Upstream",
+                f"No upstream branch found for '{branch}'.\n"
+                "Fetch first, or set up an upstream for this branch."
+            )
+            return
 
-        # Check if HEAD is already at origin_ref
+        # Check if HEAD is already at the upstream ref.
         try:
             head_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=self.repo_path).decode('utf-8').strip()
-            origin_sha = subprocess.check_output(["git", "rev-parse", origin_ref], cwd=self.repo_path).decode('utf-8').strip()
-            if head_sha == origin_sha:
-                QMessageBox.information(self, "Nothing to do", f"Current HEAD is same as {origin_ref} HEAD. Nothing to do.")
+            upstream_sha = subprocess.check_output(["git", "rev-parse", upstream_ref], cwd=self.repo_path).decode('utf-8').strip()
+            if head_sha == upstream_sha:
+                QMessageBox.information(self, "Nothing to do", f"Current HEAD is same as {upstream_ref} HEAD. Nothing to do.")
                 return
         except Exception:
-            pass # Probably origin_ref doesn't exist, proceed to confirmation which will fail naturally if so
+            pass # Delegate any missing-ref failure to the confirmation/reset path.
 
         reply = QMessageBox.question(
             self,
-            "Confirm Reset to Origin",
-            f"Are you sure you want to <b>reset --hard {origin_ref}</b>?<br><br>"
-            f"This will discard all uncommitted changes and move your branch to '{origin_ref}'.",
+            "Confirm Reset to Upstream",
+            f"Are you sure you want to <b>reset --hard {upstream_ref}</b>?<br><br>"
+            f"This will discard all uncommitted changes and move your branch to '{upstream_ref}'.",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No
         )
         if reply == QMessageBox.Yes:
             self.save_undo_state()
-            _log(f"Resetting hard to {origin_ref}...")
+            _log(f"Resetting hard to {upstream_ref}...")
 
-            self.progress_dialog = ProgressDialog("Resetting", f"Resetting hard to {origin_ref}...", self)
-            self.worker = GitWorker(["git", "reset", "--hard", origin_ref], self.repo_path)
+            self.progress_dialog = ProgressDialog("Resetting", f"Resetting hard to {upstream_ref}...", self)
+            self.worker = GitWorker(["git", "reset", "--hard", upstream_ref], self.repo_path)
 
             def on_origin_reset_finished(success, stdout, stderr):
                 if hasattr(self, 'progress_dialog'):
                     self.progress_dialog.close()
 
                 if success:
-                    QMessageBox.information(self, "Success", f"Successfully reset --hard to {origin_ref}.")
+                    QMessageBox.information(self, "Success", f"Successfully reset --hard to {upstream_ref}.")
                 else:
-                    QMessageBox.critical(self, "Reset Failed", f"Could not perform reset to {origin_ref}.\n\nError: {stderr}")
+                    QMessageBox.critical(self, "Reset Failed", f"Could not perform reset to {upstream_ref}.\n\nError: {stderr}")
 
                 self.load_history()
 
@@ -246,15 +288,22 @@ class ResetMixin:
             self.worker.start()
             self.progress_dialog.exec()
         else:
-            _log(f"Cancelled reset hard to {origin_ref}.")
+            _log(f"Cancelled reset hard to {upstream_ref}.")
 
     def handle_git_push_force(self):
         """Opens push options dialog and executes the chosen git push command."""
         if not self._check_not_viewer_mode():
             return
 
-        remote = "origin"
-        dlg = PushDialog(parent=self, is_dark=getattr(self, 'is_dark_theme', False), remote=remote)
+        branch = get_current_branch(self.repo_path)
+        if not branch or branch in ("DETACHED", "Unknown"):
+            QMessageBox.warning(self, "Push", "Not currently on a branch; cannot push.")
+            return
+        remotes = get_remotes(self.repo_path)
+        remote = get_push_remote(self.repo_path, branch)
+        dlg = PushDialog(
+            parent=self, is_dark=getattr(self, 'is_dark_theme', False),
+            remote=remote, remotes=remotes, branch=branch)
         if dlg.exec() != QDialog.Accepted:
             _log("Cancelled push.")
             return

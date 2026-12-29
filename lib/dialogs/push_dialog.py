@@ -13,6 +13,7 @@ from PySide6.QtGui import (
 # pyrefly: ignore [missing-import]
 from PySide6.QtWidgets import (
     QButtonGroup,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -86,7 +87,8 @@ class PushDialog(QDialog):
     OPTION_FORCE = "force"
     OPTION_FORCE_WITH_LEASE = "force_with_lease"
 
-    def __init__(self, parent=None, is_dark=None, remote="origin"):
+    def __init__(self, parent=None, is_dark=None, remote="origin",
+                 remotes=None, branch=None):
         super().__init__(parent)
         self.setWindowTitle("Push")
         self.setModal(True)
@@ -100,7 +102,20 @@ class PushDialog(QDialog):
             else:
                 is_dark = False
         self.is_dark = is_dark
-        self.remote = remote or "origin"
+        self.branch = (branch or "").strip()
+        default_remote = str(remote or "").strip() or "origin"
+        remote_list = []
+        source_remotes = remotes if remotes is not None else [default_remote]
+        for name in source_remotes:
+            text = str(name or "").strip()
+            if text and text not in remote_list:
+                remote_list.append(text)
+        if default_remote not in remote_list:
+            remote_list.insert(0, default_remote)
+        if not remote_list:
+            remote_list.append("origin")
+        self.remotes = remote_list
+        self.remote = default_remote
 
         theme_colors = getattr(parent, 'current_theme_colors', None)
         if isinstance(theme_colors, dict):
@@ -136,6 +151,21 @@ class PushDialog(QDialog):
         )
         self.header_subtitle.setStyleSheet("font-size: 13px; color: gray;")
         layout.addWidget(self.header_subtitle)
+
+        # ── Remote selector ──
+        remote_row = QHBoxLayout()
+        remote_label = QLabel("Remote:")
+        self.remote_combo = QComboBox()
+        self.remote_combo.addItems(self.remotes)
+        selected_index = self.remote_combo.findText(self.remote)
+        if selected_index >= 0:
+            self.remote_combo.setCurrentIndex(selected_index)
+        self.remote_combo.setToolTip(
+            "Choose which configured remote to push to.")
+        self.remote_combo.currentTextChanged.connect(self._on_remote_changed)
+        remote_row.addWidget(remote_label)
+        remote_row.addWidget(self.remote_combo, 1)
+        layout.addLayout(remote_row)
 
         # ── Push option radio buttons ──
         self.button_group = QButtonGroup(self)
@@ -196,11 +226,32 @@ class PushDialog(QDialog):
             return self.OPTION_FORCE_WITH_LEASE
         return self.OPTION_NORMAL
 
+    @property
+    def selected_remote(self):
+        if hasattr(self, "remote_combo"):
+            name = self.remote_combo.currentText().strip()
+            if name:
+                return name
+        return self.remote
+
+    def _on_remote_changed(self, remote):
+        name = str(remote or "").strip()
+        if name:
+            self.remote = name
+        self.header_subtitle.setText(
+            f"Choose how to push your current branch to {self.remote}.")
+
     def get_git_command(self):
         """Returns the git command argument list and human-readable label."""
         option = self.get_selected_option()
+        remote = self.selected_remote
+        target = [remote]
+        if self.branch:
+            target.append(self.branch)
         if option == self.OPTION_FORCE:
-            return ["git", "push", "--force"], "git push --force"
-        if option == self.OPTION_FORCE_WITH_LEASE:
-            return ["git", "push", "--force-with-lease"], "git push --force-with-lease"
-        return ["git", "push"], "git push"
+            cmd = ["git", "push", "--force", *target]
+        elif option == self.OPTION_FORCE_WITH_LEASE:
+            cmd = ["git", "push", "--force-with-lease", *target]
+        else:
+            cmd = ["git", "push", *target]
+        return cmd, " ".join(cmd)

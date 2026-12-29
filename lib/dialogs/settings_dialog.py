@@ -48,7 +48,8 @@ class SettingsDialog(QDialog):
     )
 
     VISIBILITY_OPTIONS = (
-        ("Show Origin", False, "Show origin markers."),
+        ("Show Remote Controls", False,
+         "Show the remote controls (fetch/pull, reset to upstream, push)."),
         ("Show Rebase", False, "Show rebase markers."),
         ("Show Multi-Select", True,
          "Show controls for squashing, marking, dropping, or moving commits."),
@@ -61,7 +62,7 @@ class SettingsDialog(QDialog):
     )
 
     VISIBILITY_KEYS = {
-        "Show Origin": "show_origin_options",
+        "Show Remote Controls": "show_origin_options",
         "Show Rebase": "show_rebase_options",
         "Show Multi-Select": "show_multiselect_options",
         "Show Local Branches": "show_local_branches",
@@ -73,7 +74,7 @@ class SettingsDialog(QDialog):
     }
 
     BROWSE_LOCKED_VISIBILITY = (
-        "Show Origin",
+        "Show Remote Controls",
         "Show Rebase",
         "Show Multi-Select",
     )
