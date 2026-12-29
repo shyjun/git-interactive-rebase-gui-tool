@@ -164,23 +164,27 @@ def _write_app_version(sha):
         json.dump(data, f, indent=2)
 
 
+def _try_write_app_version(sha):
+    """Write version metadata, returning an error string instead of raising."""
+    try:
+        _write_app_version(sha)
+    except Exception as exc:
+        _log.info("perform_self_update: could not write app_version.json: %s", exc)
+        return str(exc)
+    return None
+
+
 def _detect_default_branch(repo_path):
     """Returns (remote_name, branch_name) for the default branch.
     Prefers the remote pointing to the canonical repo URL."""
     remotes = []
     canonical_remote = None
 
-    # BUG-6 fix: do NOT use check=True; check returncode manually so that
-    # a non-zero exit from 'git remote -v' doesn't silently discard the
-    # canonical-remote detection via the outer except-block fallback.
-    r = subprocess.run(
-        ["git", "remote", "-v"],
-        cwd=repo_path, capture_output=True, text=True,
-        encoding='utf-8', errors='replace',
-    )
-    if r.returncode == 0:
+    ok, stdout, stderr = _run_capture(
+        repo_path, ["git", "remote", "-v"], timeout=10)
+    if ok:
         seen = set()
-        for line in r.stdout.strip().split('\n'):
+        for line in stdout.strip().split('\n'):
             parts = line.split()
             if parts and parts[0] not in seen:
                 seen.add(parts[0])
@@ -188,7 +192,7 @@ def _detect_default_branch(repo_path):
                     canonical_remote = parts[0]
                 remotes.append(parts[0])
     else:
-        _log.debug("_detect_default_branch: git remote -v failed: %s", r.stderr.strip())
+        _log.debug("_detect_default_branch: git remote -v failed: %s", stderr.strip())
         remotes = ["origin"]
 
     # BUG-10 fix: deduplicate while preserving priority order so that the
@@ -200,26 +204,24 @@ def _detect_default_branch(repo_path):
     ordered = list(seen_order.keys())
 
     for remote in ordered:
-        try:
-            r = subprocess.run(
-                ["git", "rev-parse", "--abbrev-ref", f"{remote}/HEAD"],
-                cwd=repo_path, capture_output=True, text=True,
-                encoding='utf-8', errors='replace', check=True,
-            )
-            branch = r.stdout.strip()
+        ok, stdout, _ = _run_capture(
+            repo_path,
+            ["git", "rev-parse", "--abbrev-ref", f"{remote}/HEAD"],
+            timeout=10,
+        )
+        if ok:
+            branch = stdout.strip()
             if branch.startswith(f"{remote}/"):
                 return remote, branch.split("/", 1)[1]
             return remote, "master"
-        except subprocess.CalledProcessError:
-            for candidate in ("master", "main"):
-                try:
-                    subprocess.run(
-                        ["git", "rev-parse", f"{remote}/{candidate}"],
-                        cwd=repo_path, capture_output=True, text=True, check=True,
-                    )
-                    return remote, candidate
-                except subprocess.CalledProcessError:
-                    continue
+        for candidate in ("master", "main"):
+            ok, _, _ = _run_capture(
+                repo_path,
+                ["git", "rev-parse", f"{remote}/{candidate}"],
+                timeout=10,
+            )
+            if ok:
+                return remote, candidate
     return "origin", "master"
 
 
@@ -263,7 +265,12 @@ def perform_self_update(tool_dir, report=None):
                 ls_url = GIT_REPO_URL.removeprefix("git+")
                 ok2, stdout2, _ = _run_capture(tool_dir, ["git", "ls-remote", ls_url, "HEAD"])
                 sha = stdout2.split()[0] if ok2 and stdout2.strip() else "unknown"
-                _write_app_version(sha)
+                write_error = _try_write_app_version(sha)
+                if write_error:
+                    return False, (
+                        "The tool was updated via pip, but the version metadata "
+                        f"could not be saved:\n{write_error}"
+                    )
                 return True, "Update complete. The tool has been upgraded via pip."
             return False, f"pip install failed:\n{stderr.strip() or stdout.strip() or 'unknown error'}"
 
@@ -318,7 +325,12 @@ def perform_self_update(tool_dir, report=None):
                     pass
             _log.info("perform_self_update: removed %d stale .pyc files", removed)
             new_sha = remote_sha
-            _write_app_version(new_sha)
+            write_error = _try_write_app_version(new_sha)
+            if write_error:
+                return False, (
+                    "The tool was updated via pip, but the version metadata "
+                    f"could not be saved:\n{write_error}"
+                )
             _log.info("perform_self_update: new_sha=%s", new_sha)
             return True, f"Update complete.\n\nOld: {old_sha[:8]}\nNew: {new_sha[:8]}"
         return False, f"pip install failed:\n{stderr.strip() or stdout.strip() or 'unknown error'}"

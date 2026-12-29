@@ -13,6 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 # app_window.helpers -> app_window.__init__ -> init_mixin -> git_helpers).
 import lib.app_window.helpers  # noqa: F401
 from lib.git_helpers import (
+    _detect_default_branch,
     build_update_command,
     local_contains_remote_commit,
     perform_self_update,
@@ -30,6 +31,36 @@ class TestBuildUpdateCommand(unittest.TestCase):
         self.assertEqual(
             build_update_command("/path/to/tool", is_pip=False),
             f"{shlex.quote(sys.executable)} /path/to/tool/git_interactive_rebase.py --update")
+
+
+class TestDetectDefaultBranch(unittest.TestCase):
+    def test_git_commands_have_timeouts_and_default_branch_resolves(self):
+        calls = []
+
+        def fake_run(cwd, args, timeout=60):
+            calls.append((list(args), timeout))
+            if args[:3] == ["git", "remote", "-v"]:
+                return False, "", "timed out"
+            if "--abbrev-ref" in args:
+                return True, "origin/main\n", ""
+            return False, "", "missing"
+
+        with mock.patch(
+            "lib.git_helpers.update._run_capture", side_effect=fake_run):
+            remote, branch = _detect_default_branch("/tmp/repo")
+
+        self.assertEqual((remote, branch), ("origin", "main"))
+        self.assertTrue(calls)
+        self.assertTrue(all(timeout is not None for _, timeout in calls))
+
+    def test_timeouts_fall_back_safely(self):
+        def fake_run(cwd, args, timeout=60):
+            return False, "", "Command timed out"
+
+        with mock.patch(
+            "lib.git_helpers.update._run_capture", side_effect=fake_run):
+            self.assertEqual(
+                _detect_default_branch("/tmp/repo"), ("origin", "master"))
 
 
 class TestPerformSelfUpdate(unittest.TestCase):
@@ -271,6 +302,30 @@ class TestPerformSelfUpdate(unittest.TestCase):
         self.assertTrue(ok, message)
         self.assertEqual(len(lines), 3, lines)
         self.assertNotIn("Updating...", lines)
+
+    def test_pip_update_reports_version_metadata_write_failure(self):
+        import lib.git_helpers.update as update_mod
+
+        with tempfile.TemporaryDirectory() as tool_dir:
+            responses = [
+                (True, "", ""),  # pip install
+                (True, "abc12345\tHEAD\n", ""),  # ls-remote
+            ]
+            with (
+                mock.patch.object(
+                    update_mod, "_read_version_sha", return_value=""),
+                mock.patch.object(
+                    update_mod, "_run_capture",
+                    side_effect=responses),
+                mock.patch.object(
+                    update_mod, "_write_app_version",
+                    side_effect=RuntimeError("assets missing")),
+            ):
+                ok, message = perform_self_update(tool_dir)
+
+        self.assertFalse(ok)
+        self.assertIn("version metadata", message)
+        self.assertIn("assets missing", message)
 
     def test_report_silent_on_dirty_tree(self):
         self._publish_first_commit()

@@ -2,6 +2,7 @@
 import ast
 import io
 import os
+import subprocess
 import sys
 import unittest
 from unittest import mock
@@ -166,6 +167,23 @@ class TestStartupStashResult(unittest.TestCase):
 
 class TestCliWithoutPySide6(unittest.TestCase):
     """--version and --update must work even when PySide6 is not installed."""
+
+    def test_update_cli_catches_unexpected_update_exception(self):
+        code = (
+            "import sys; sys.modules['PySide6'] = None; "
+            "sys.argv = ['git_interactive_rebase.py', '--update']; "
+            "import lib.git_helpers; "
+            "lib.git_helpers.perform_self_update = "
+            "lambda d, report=None: (_ for _ in ()).throw("
+            "RuntimeError('assets missing')); "
+            "import git_interactive_rebase; git_interactive_rebase.main()"
+        )
+        res = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(res.returncode, 1)
+        self.assertIn("Update failed: assets missing", res.stdout)
+        self.assertNotIn("Traceback", res.stderr)
 
     def test_version_and_update_do_not_require_pyside6(self):
         import subprocess
