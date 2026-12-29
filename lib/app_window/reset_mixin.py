@@ -388,23 +388,31 @@ class ResetMixin:
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No
         )
-        if reply == QMessageBox.Yes:
-            if not self._check_head_unchanged():
-                return
-            if not self._check_no_unstaged_changes():
-                return
-            if not self._check_staged_changes():
-                return
-            self.save_undo_state()
-            old_head = self.get_head_sha()
-            _log(f"Rebasing onto {target}...")
-            try:
-                subprocess.run(["git", "rebase", target], cwd=self.repo_path, check=True, capture_output=True, text=True)
+        if reply != QMessageBox.Yes:
+            return
+        if not self._check_head_unchanged():
+            return
+        if not self._check_no_unstaged_changes():
+            return
+        if not self._check_staged_changes():
+            return
+        self.save_undo_state()
+        old_head = self.get_head_sha()
+        _log(f"Rebasing onto {target}...")
+
+        self.progress_dialog = ProgressDialog(
+            "Rebasing", f"Rebasing current branch onto {target}...", self)
+        self.worker = GitWorker(["git", "rebase", target], self.repo_path)
+
+        def on_rebase_finished(success, stdout, stderr):
+            if hasattr(self, 'progress_dialog'):
+                self.progress_dialog.close()
+            if success:
                 self.load_history()
                 new_head = self.get_head_sha()
                 self.log_action(target, f"rebased onto {target}", old_head, new_head)
                 QMessageBox.information(self, "Success", f"Successfully rebased onto {target}.")
-            except subprocess.CalledProcessError as e:
+            else:
                 # A failed rebase may have stopped mid-way (e.g. conflicts).
                 # Abort it and verify the repository is clean again, mirroring
                 # the recovery behavior of the interactive-rebase operations.
@@ -416,9 +424,14 @@ class ResetMixin:
                 QMessageBox.critical(
                     self, "Rebase Failed",
                     f"Could not perform rebase onto {target}.\n\n"
-                    f"Error: {e.stderr}\n\n"
+                    f"Error: {stderr}\n\n"
                     f"The rebase was aborted and the repository restored."
                 )
+
+        self.worker.git_finished.connect(on_rebase_finished)
+        _log("[thread] GitWorker.start()")
+        self.worker.start()
+        self.progress_dialog.exec()
 
     def handle_reset(self, item):
         sha = item.text().split()[0]
