@@ -522,38 +522,84 @@ class RescanMixin:
             self._apply_multi_select_flags()
 
     def _load_stats_async(self):
-        """Load commit stats (added/deleted) in background thread after commits are shown."""
+        """Load commit stats (added/deleted) in background after commits are shown.
+
+        Reuses one timer and allows at most one stats worker at a time. A reload
+        while a worker is running coalesces to the latest range; the stale
+        worker's result is discarded by generation when it completes.
+        """
         start_sha, end_sha = self._stats_range
+        self._stats_pending_range = (start_sha, end_sha)
+        self._stats_generation = getattr(self, "_stats_generation", 0) + 1
+
+        timer = getattr(self, "_stats_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setInterval(50)
+            timer.timeout.connect(self._poll_stats)
+            self._stats_timer = timer
+        else:
+            timer.stop()
+
+        if not getattr(self, "_stats_running", False):
+            self._start_stats_worker()
+        timer.start()
+
+    def _start_stats_worker(self):
+        """Start one worker for the latest pending stats range."""
+        pending = getattr(self, "_stats_pending_range", None)
+        if not pending:
+            return
+        start_sha, end_sha = pending
+        self._stats_pending_range = None
+        generation = self._stats_generation
         repo_path = self.repo_path
+        self._stats_running = True
         self._stats_done = False
         self._stats_result = None
 
         def worker():
+            stats = None
             try:
                 # No limit — load stats for all commits shown
                 _t = time.monotonic()
                 stats = get_commit_stats(repo_path, start_sha, end_sha)
                 _log(f"[perf] stats load (background): {time.monotonic()-_t:.3f}s")
-                self._stats_result = stats
-                self._stats_done = True
             except Exception as e:
                 _log(f"[stats] Error loading stats: {e}")
-                self._stats_done = True
+            self._stats_result = (generation, stats)
+            self._stats_running = False
+            self._stats_done = True
 
         _log("[stats] Loading commit stats in background...")
         thread = threading.Thread(target=worker, daemon=True)
+        self._stats_thread = thread
         thread.start()
-        self._stats_timer = QTimer(self)
-        self._stats_timer.setInterval(50)
-        self._stats_timer.timeout.connect(self._poll_stats)
-        self._stats_timer.start()
 
     def _poll_stats(self):
-        """Poll for stats completion."""
-        if not self._stats_done:
+        """Poll for stats completion and apply only the current generation."""
+        if not getattr(self, "_stats_done", False):
             return
-        self._stats_timer.stop()
-        stats = self._stats_result
+        self._stats_done = False
+        result = getattr(self, "_stats_result", None)
+        self._stats_result = None
+        timer = getattr(self, "_stats_timer", None)
+
+        pending = getattr(self, "_stats_pending_range", None)
+        if pending is not None:
+            if not getattr(self, "_stats_running", False):
+                self._start_stats_worker()
+            if timer is not None:
+                timer.start()
+            return
+
+        if timer is not None:
+            timer.stop()
+        if result is None:
+            return
+        result_generation, stats = result
+        if result_generation != getattr(self, "_stats_generation", -1):
+            return
         if stats:
             _t = time.monotonic()
             count = 0
@@ -566,7 +612,6 @@ class RescanMixin:
                     count += 1
             _log(f"[perf] _poll_stats apply ({count} commits): {time.monotonic()-_t:.3f}s")
             _log(f"[stats] Applied stats to {count} commits")
-        self._stats_result = None
 
     def _refresh_history_load(self):
         """Post-load updates shared by sync and async history loading."""
