@@ -150,6 +150,29 @@ def _report_repo_error(kind, message, allow_gui=True):
     _log(f"[error] {title}: {message}")
 
 
+def _classify_startup_stash_result(stash_sha, stash_err):
+    """Classify ``stash_changes()`` output from startup.
+
+    Returns ``(managed_sha, ack_message, error_detail)``. The
+    ``STASH_NOTHING_STASHED`` sentinel is normalized to ``None`` so it can
+    never be stored as a managed stash SHA or treated as truthy later.
+    """
+    if stash_sha is STASH_NOTHING_STASHED:
+        return None, (
+            "info", "No Changes Stashed",
+            "There was nothing to stash (e.g. changes are in untracked files). "
+            "Please handle them manually.",
+        ), None
+    if stash_sha is not None:
+        _log(f"Changes stashed successfully (SHA: {stash_sha}).")
+        return stash_sha, (
+            "info", "Stash Successful",
+            f"Changes stashed successfully (SHA: {stash_sha[:8]}).",
+        ), None
+    detail = f"\n\n{stash_err}" if stash_err else ""
+    return None, None, detail
+
+
 def _background_child_argv(argv, repo_path=None):
     """Return *argv* for the background child.
 
@@ -516,17 +539,14 @@ def main():
             # open the viewer once the window is up (same deferral as above).
             deferred_view_unstaged = True
         elif result == UnstagedChangesDialog.Accepted:
-            created_stash_sha, stash_err = stash_changes(repo_path)
-            if created_stash_sha is not None and created_stash_sha is not STASH_NOTHING_STASHED:
-                _log(f"Changes stashed successfully (SHA: {created_stash_sha}).")
-                ack_messages.append(("info", "Stash Successful", f"Changes stashed successfully (SHA: {created_stash_sha[:8]})."))
-            elif created_stash_sha is STASH_NOTHING_STASHED:
-                ack_messages.append(("info", "No Changes Stashed",
-                                     "There was nothing to stash (e.g. changes are in untracked files). "
-                                     "Please handle them manually."))
-            else:
-                detail = f"\n\n{stash_err}" if stash_err else ""
-                QMessageBox.critical(None, "Error", f"Failed to stash changes. Please stash or commit manually.{detail}")
+            stash_sha, stash_err = stash_changes(repo_path)
+            created_stash_sha, ack_message, error_detail = (
+                _classify_startup_stash_result(stash_sha, stash_err)
+            )
+            if ack_message:
+                ack_messages.append(ack_message)
+            if error_detail is not None:
+                QMessageBox.critical(None, "Error", f"Failed to stash changes. Please stash or commit manually.{error_detail}")
                 sys.exit(1)
         elif result == UnstagedChangesDialog.CommitEachResult:
             startup_undo_sha = get_head_sha(repo_path)
@@ -700,7 +720,7 @@ def main():
     if startup_undo_sha:
         window.last_head = startup_undo_sha
         window.undo_btn.setEnabled(True)
-    if created_stash_sha:
+    if created_stash_sha and created_stash_sha is not STASH_NOTHING_STASHED:
         window.app_managed_stash_sha = created_stash_sha
         window._update_stash_btn_visibility()
         window._flash_pop_stash_btn()

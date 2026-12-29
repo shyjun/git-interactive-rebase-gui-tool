@@ -134,6 +134,36 @@ class TestPreForkValidation(unittest.TestCase):
         )
 
 
+class TestStartupStashResult(unittest.TestCase):
+    def _classify(self, stash_sha, stash_err=""):
+        import git_interactive_rebase as entry
+        with mock.patch.object(entry, "_log"):
+            return entry._classify_startup_stash_result(stash_sha, stash_err)
+
+    def test_nothing_stashed_sentinel_is_normalized_to_none(self):
+        from lib.git_helpers import STASH_NOTHING_STASHED
+
+        managed, ack, err = self._classify(STASH_NOTHING_STASHED)
+        self.assertIsNone(managed)
+        self.assertIsNone(err)
+        self.assertEqual(ack[0], "info")
+        self.assertEqual(ack[1], "No Changes Stashed")
+
+    def test_real_stash_sha_is_kept(self):
+        sha = "abcdef1234567890"
+        managed, ack, err = self._classify(sha)
+        self.assertEqual(managed, sha)
+        self.assertIsNone(err)
+        self.assertEqual(ack[1], "Stash Successful")
+        self.assertIn(sha[:8], ack[2])
+
+    def test_stash_failure_returns_detail(self):
+        managed, ack, err = self._classify(None, "boom")
+        self.assertIsNone(managed)
+        self.assertIsNone(ack)
+        self.assertEqual(err, "\n\nboom")
+
+
 class TestCliWithoutPySide6(unittest.TestCase):
     """--version and --update must work even when PySide6 is not installed."""
 
